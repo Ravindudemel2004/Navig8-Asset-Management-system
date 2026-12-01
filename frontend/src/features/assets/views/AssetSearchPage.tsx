@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Library, BookOpen, Dumbbell, Mic, FlaskConical, Presentation, Search } from "lucide-react";
 import { useAssetTypesViewModel } from "../../admin/viewmodels/useAssetTypesViewModel";
 import { useAssetSearchViewModel } from "../viewmodels/useAssetSearchViewModel";
@@ -8,6 +8,8 @@ import { EmptyState } from "../../../shared/components/ui/EmptyState";
 import { Button } from "../../../shared/components/ui/Button";
 import { useAuth } from "../../../shared/providers/AuthProvider";
 import { SUPPORTED_WORK, supportedWorkTasks } from "../models/supportedWork";
+import { roomPath } from "../models/locations";
+import { useLocationsViewModel } from "../../admin/viewmodels/useLocationsViewModel";
 
 const columns = [
   { key: "name", label: "Name" },
@@ -19,14 +21,19 @@ const columns = [
 
 const categories = [
   { label: "Library", icon: Library, href: "/external/library" },
-  { label: "Study rooms", icon: BookOpen, href: "/assets" },
+  { label: "Study rooms", icon: BookOpen, href: "/departments?kind=study_room" },
   { label: "Sports", icon: Dumbbell, href: "/external/gym" },
   { label: "Auditorium", icon: Mic, href: "/external/auditorium" },
-  { label: "Labs", icon: FlaskConical, href: "/assets" },
-  { label: "Classrooms", icon: Presentation, href: "/assets" },
+  { label: "Labs", icon: FlaskConical, href: "/departments?kind=lab" },
+  { label: "Lecture rooms", icon: Presentation, href: "/departments?kind=lecture_room" },
 ];
 
 export function AssetSearchPage() {
+  const [params, setParams] = useSearchParams();
+  const locationId = params.get("location") ?? "";
+  const { locations } = useLocationsViewModel();
+  const placesById = new Map(locations.map(place => [place.id, place]));
+  const selectedPlace = placesById.get(locationId);
   const {
     assets,
     loading,
@@ -36,7 +43,7 @@ export function AssetSearchPage() {
     setTypeId,
     setStatus,
     search, page, setPage, totalPages,
-  } = useAssetSearchViewModel();
+  } = useAssetSearchViewModel(locationId);
   const { assetTypes } = useAssetTypesViewModel();
   const { user } = useAuth();
   const canSearchWork = !user?.roles.includes("admin");
@@ -51,7 +58,8 @@ export function AssetSearchPage() {
       </span>
     ),
     typeId: assetTypes.find(t => t.id === a.typeId)?.name ?? a.typeId,
-    locationId: a.locationId,
+    locationId: a.locationId && placesById.has(a.locationId)
+      ? roomPath(placesById.get(a.locationId)!, locations) : "Room not assigned",
     status: a.status,
   }));
 
@@ -115,7 +123,10 @@ export function AssetSearchPage() {
       {/* Search results */}
       <section className="rounded-xl border border-slate-100 bg-card p-6 shadow-sm">
         <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <h2 className="text-xl font-bold text-ink">Browse assets</h2>
+          <div>
+            <h2 className="text-xl font-bold text-ink">{selectedPlace ? roomPath(selectedPlace, locations) : "Browse assets"}</h2>
+            <Link to="/departments" className="text-sm font-medium text-teal hover:underline">Browse departments and rooms</Link>
+          </div>
           {user && <span className="text-sm text-muted">Signed in as {user.email}</span>}
         </div>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
@@ -141,6 +152,19 @@ export function AssetSearchPage() {
             >
               <option value="">All statuses</option>
               {["available","maintenance","retired"].map(s => <option key={s}>{s}</option>)}
+            </select>
+          </div>
+          <div className="space-y-2">
+            <label htmlFor="asset-location-filter" className="text-xs font-medium uppercase text-muted">Location</label>
+            <select id="asset-location-filter" value={locationId} onChange={event => {
+              const next = new URLSearchParams(params);
+              if (event.target.value) next.set("location", event.target.value);
+              else next.delete("location");
+              setPage(1);
+              setParams(next);
+            }} className="block w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
+              <option value="">All departments and rooms</option>
+              {locations.map(place => <option key={place.id} value={place.id}>{roomPath(place, locations)}</option>)}
             </select>
           </div>
         </div>

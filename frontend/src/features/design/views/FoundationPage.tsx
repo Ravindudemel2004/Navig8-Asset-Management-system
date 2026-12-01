@@ -80,11 +80,11 @@ export default function FoundationPage() {
         <section>
           <h2>{t("motion")}</h2>
           <div className="swatches">
-            {Object.entries(motionTokens).map(([key, value]) => (
+            {(Object.keys(motionTokens) as (keyof typeof motionTokens)[]).map(key => (
               <div key={key} className="swatch">
                 <div style={{ background: "var(--navy-50)", height: "64px" }} />
                 <strong>{t(key)}</strong>
-                <code>{value as string}</code>
+                <code>{motionTokens[key]}</code>
               </div>
             ))}
           </div>

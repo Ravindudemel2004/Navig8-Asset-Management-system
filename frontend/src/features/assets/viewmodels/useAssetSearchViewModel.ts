@@ -3,7 +3,7 @@ import { useAuth } from "../../../shared/providers/AuthProvider";
 import { searchAssets } from "../models/client";
 import type { Asset } from "../models/types";
 
-export function useAssetSearchViewModel() {
+export function useAssetSearchViewModel(locationId = "") {
   const [assets, setAssets] = useState<Asset[]>([]);
   const { user, loading: authLoading } = useAuth();
   const [loading, setLoading] = useState(true);
@@ -29,6 +29,7 @@ export function useAssetSearchViewModel() {
         page,
         query: query.trim() || undefined,
         typeId: typeId || undefined,
+        locationId: locationId || undefined,
         status: status || undefined,
       }, controller.signal);
       if (controller.signal.aborted) return;
@@ -40,7 +41,7 @@ export function useAssetSearchViewModel() {
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [authLoading, query, typeId, status, page]);
+  }, [authLoading, query, typeId, status, page, locationId]);
 
   useEffect(() => {
     if (authLoading) return;

@@ -40,6 +40,21 @@ def platform() -> Iterator[TestClient]:
     asyncio.run(engine.dispose())
 
 
+def add_place(
+    client: TestClient, admin: dict[str, str], name: str, kind: str, parent: str | None = None
+) -> str:
+    response = client.post(
+        "/api/v1/locations", headers=admin, json={"name": name, "kind": kind, "parentId": parent}
+    )
+    assert response.status_code == 201, response.text
+    return str(response.json()["id"])
+
+
+def add_room(client: TestClient, admin: dict[str, str]) -> str:
+    department = add_place(client, admin, "Engineering", "department")
+    return add_place(client, admin, "Engineering Building", "lab", department)
+
+
 def test_catalogue_booking_lifecycle(platform: TestClient) -> None:
     api = "/api/v1"
     account = {"email": "student@example.edu", "password": "example-password"}
@@ -59,7 +74,11 @@ def test_catalogue_booking_lifecycle(platform: TestClient) -> None:
             "attributes": [{"key": "seats", "label": "Seats", "type": "integer", "required": True}],
         },
     ).json()
-    asset: dict[str, Any] = {"name": "Hall A", "typeId": kind["id"]}
+    asset: dict[str, Any] = {
+        "name": "Hall A",
+        "typeId": kind["id"],
+        "locationId": add_room(platform, admin),
+    }
     assert platform.post(api + "/assets", headers=admin, json=asset).status_code == 422
     asset["attributes"] = {"seats": 100, "location": "Engineering Building"}
     created = platform.post(api + "/assets", headers=admin, json=asset)
@@ -167,7 +186,9 @@ def test_only_unused_asset_types_can_be_removed(platform: TestClient) -> None:
     assert platform.delete(type_url, headers=student).status_code == 403
 
     asset = platform.post(
-        "/api/v1/assets", headers=admin, json={"name": "Projector A", "typeId": type_id}
+        "/api/v1/assets",
+        headers=admin,
+        json={"name": "Projector A", "typeId": type_id, "locationId": add_room(platform, admin)},
     )
     assert asset.status_code == 201, asset.text
     blocked = platform.delete(type_url, headers=admin)
@@ -186,6 +207,7 @@ def test_public_search_supports_names_and_work(platform: TestClient) -> None:
     student = {"Authorization": "Bearer " + create_access_token("student", roles=["student"])}
     kind = platform.post("/api/v1/asset-types", headers=admin, json={"name": "Equipment"})
     type_id = kind.json()["id"]
+    room_id = add_room(platform, admin)
     for name, attributes in [
         ("Flow bench", {"supported_work": ["Pump calibration"], "notes": "Keep this note"}),
         ("Pump calibration", {}),
@@ -194,7 +216,7 @@ def test_public_search_supports_names_and_work(platform: TestClient) -> None:
         response = platform.post(
             "/api/v1/assets",
             headers=admin,
-            json={"name": name, "typeId": type_id, "attributes": attributes},
+            json={"name": name, "typeId": type_id, "attributes": attributes, "locationId": room_id},
         )
         assert response.status_code == 201, response.text
         if name == "Flow bench":
@@ -237,9 +259,10 @@ def test_schema_import_validates_assets(
                 "magnification": {"type": "integer"},
                 "property_id": {"type": "string"},
                 "name": {"type": "string"},
+                "location": {"type": "string"},
                 "supported_work": {"type": "array", "default": ["Inspect microscope slides"]},
             },
-            "required": ["magnification", "property_id", "name", "supported_work"],
+            "required": ["magnification", "property_id", "name", "location", "supported_work"],
         }
 
     monkeypatch.setattr(HttpSchemaGeneratorGateway, "export_schema", export)
@@ -252,10 +275,18 @@ def test_schema_import_validates_assets(
     assert platform.post(path + "/import", headers=admin, json={}).json() == response.json()
     types = platform.get("/api/v1/asset-types").json()
     assert len(types) == 1
-    assert {a["key"] for a in types[0]["attributes"] if a["managed"]} == {"property_id", "name"}
+    assert {a["key"] for a in types[0]["attributes"] if a["managed"]} == {
+        "property_id",
+        "name",
+        "location",
+    }
     work = next(a for a in types[0]["attributes"] if a["key"] == "supported_work")
     assert work["default"] == ["Inspect microscope slides"]
-    asset: dict[str, Any] = {"name": "Scope", "typeId": response.json()["assetTypeId"]}
+    asset: dict[str, Any] = {
+        "name": "Scope",
+        "typeId": response.json()["assetTypeId"],
+        "locationId": add_room(platform, admin),
+    }
     assert platform.post("/api/v1/assets", json=asset, headers=admin).status_code == 422
     asset["attributes"] = {"magnification": 100}
     created = platform.post("/api/v1/assets", json=asset, headers=admin)
@@ -265,6 +296,7 @@ def test_schema_import_validates_assets(
         "magnification": 100,
         "property_id": record["id"],
         "name": "Scope",
+        "location": "Engineering Building",
         "supported_work": ["Inspect microscope slides"],
     }
     updated = platform.patch(
@@ -272,3 +304,76 @@ def test_schema_import_validates_assets(
     )
     assert updated.status_code == 200, updated.text
     assert updated.json()["attributes"]["name"] == "Scope 2"
+
+
+def test_departments_rooms_and_asset_location(platform: TestClient) -> None:
+    admin = {"Authorization": "Bearer " + create_access_token("admin", roles=["admin"])}
+    student = {"Authorization": "Bearer " + create_access_token("student", roles=["student"])}
+    endpoint = "/api/v1/locations"
+    first = add_place(platform, admin, "Computer Engineering", "department")
+    second = add_place(platform, admin, "Civil Engineering", "department")
+    lab = add_place(platform, admin, "Hardware Lab", "lab", first)
+    study = add_place(platform, admin, "Study Room", "study_room", second)
+    assert (
+        platform.post(
+            endpoint, headers=student, json={"name": "Denied", "kind": "department"}
+        ).status_code
+        == 403
+    )
+    assert (
+        platform.post(
+            endpoint, headers=admin, json={"name": "Invalid", "kind": "lab", "parentId": lab}
+        ).status_code
+        == 422
+    )
+    assert (
+        platform.patch(f"{endpoint}/{lab}", headers=student, json={"name": "Denied"}).status_code
+        == 403
+    )
+    assert (
+        platform.patch(
+            f"{endpoint}/{first}", headers=admin, json={"kind": "lab", "parentId": second}
+        ).status_code
+        == 409
+    )
+
+    kind = platform.post("/api/v1/asset-types", headers=admin, json={"name": "Computer"})
+    assets = "/api/v1/assets"
+    data = {"name": "Lab computer", "typeId": kind.json()["id"]}
+    assert platform.post(assets, headers=admin, json=data).status_code == 422
+    assert (
+        platform.post(assets, headers=admin, json=data | {"locationId": first}).status_code == 422
+    )
+    asset = platform.post(assets, headers=admin, json=data | {"locationId": lab})
+    assert asset.status_code == 201, asset.text
+    asset_url = f"{assets}/{asset.json()['id']}"
+    assert platform.patch(asset_url, headers=student, json={"locationId": study}).status_code == 403
+    assert platform.patch(asset_url, headers=admin, json={"locationId": None}).status_code == 422
+    assert (
+        platform.get(assets, params={"locationId": first}, headers=student).json()["meta"]["total"]
+        == 1
+    )
+    assert (
+        platform.get(assets, params={"locationId": second}, headers=student).json()["meta"]["total"]
+        == 0
+    )
+
+    assert (
+        platform.patch(
+            f"{endpoint}/{lab}", headers=admin, json={"name": "HRE Lab", "parentId": second}
+        ).status_code
+        == 200
+    )
+    detail = platform.get(asset_url, headers=student).json()
+    assert detail["location"]["name"] == "HRE Lab"
+    assert detail["department"]["id"] == second
+    assert (
+        platform.get(assets, params={"locationId": first}, headers=student).json()["meta"]["total"]
+        == 0
+    )
+    assert (
+        platform.get(assets, params={"locationId": second}, headers=student).json()["meta"]["total"]
+        == 1
+    )
+    assert platform.patch(asset_url, headers=admin, json={"locationId": study}).status_code == 200
+    assert platform.get(asset_url, headers=student).json()["location"]["id"] == study

@@ -6,13 +6,6 @@ export interface AdminUser {
   createdAt: string;
 }
 
-export interface Location {
-  id: string;
-  name: string;
-  building?: string;
-  floor?: string;
-}
-
 export interface Tag {
   id: string;
   name: string;

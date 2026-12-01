@@ -1,5 +1,6 @@
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
 from app.config.settings import settings
+from app.database.migrations import migrate_database
 from typing import Optional
 
 
@@ -16,8 +17,13 @@ async def init_db() -> None:
         return
     database.client = AsyncIOMotorClient(settings.MONGODB_URI)
     database.db = database.client[settings.DB_NAME]
-    await database.client.admin.command("ping")
-    await create_indexes()
+    try:
+        await database.client.admin.command("ping")
+        await create_indexes()
+        await migrate_database(database.db)
+    except Exception:
+        await close_db()
+        raise
 
 
 async def close_db() -> None:

@@ -20,7 +20,7 @@ jobs:
         shell: pwsh
         run: ./start.ps1
 
-      - name: Verify databases and application wiring
+      - name: Verify database migrations and catalogue workflows
         run: python3 scripts/smoke-docker.py
 
       - name: Show service logs on failure

@@ -16,6 +16,9 @@ const AssetSearchPage = lazy(() =>
     default: module.AssetSearchPage,
   })),
 );
+const DepartmentsPage = lazy(() =>
+  import("./features/assets/views/DepartmentsPage").then(module => ({ default: module.DepartmentsPage })),
+);
 const AssetDetailPage = lazy(() =>
   import("./features/assets/views/AssetDetailPage").then((module) => ({
     default: module.AssetDetailPage,
@@ -93,8 +96,8 @@ const FoundationPage = lazy(() => import("./features/design/views/FoundationPage
 export default function App() {
   return (
     <MotionProvider>
-      <AuthProvider>
       <BrowserRouter>
+      <AuthProvider>
         <Suspense
           fallback={
             <div role="status" aria-busy="true">
@@ -108,6 +111,7 @@ export default function App() {
             <Route element={<PublicShell />}>
               <Route path="/" element={<HomePage />} />
               <Route path="/assets" element={<AssetSearchPage />} />
+              <Route path="/departments" element={<DepartmentsPage />} />
               <Route path="/assets/:id" element={<AssetDetailPage />} />
               <Route element={<RouteGuard />}>
                 <Route path="/bookings" element={<BookingFormPage />} />
@@ -138,9 +142,9 @@ export default function App() {
             <Route path="/external/library" element={<LibraryPage />} />
           </Routes>
         </Suspense>
-      </BrowserRouter>
       <Toaster />
       </AuthProvider>
+      </BrowserRouter>
     </MotionProvider>
   );
 }

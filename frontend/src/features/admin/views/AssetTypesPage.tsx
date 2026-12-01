@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Boxes } from "lucide-react";
 import { CreateRecordForm } from "./CreateRecordForm";
 import { useAssetTypesViewModel } from "../viewmodels/useAssetTypesViewModel";
 import type { AssetType } from "../../assets/models/types";
@@ -34,7 +35,7 @@ export function AssetTypesPage() {
   return (
     <div className="py-6 space-y-6">
       <div className="flex items-center gap-3">
-        <Asset className="h-6 w-6 text-muted" />
+        <Boxes className="h-6 w-6 text-muted" />
         <h1 className="text-2xl font-bold text-ink">Asset Types</h1>
       </div>
       <CreateRecordForm label="Asset type" endpoint="/api/v1/asset-types" reload={reload} fields={f => ({bookable: f.has("bookable")})}><label><input type="checkbox" name="bookable" defaultChecked /> Accept bookings</label></CreateRecordForm>

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { get } from "../../../shared/api/httpClient";
+import type { Location } from "../models/locations";
 
 export interface AssetDetail {
   id: string;
@@ -8,6 +9,9 @@ export interface AssetDetail {
   attributes: Record<string, unknown>;
   status: string;
   bookable: boolean;
+  photoUrl?: string | null;
+  location?: Location | null;
+  department?: Location | null;
 }
 
 export function useAssetDetailViewModel(id: string) {

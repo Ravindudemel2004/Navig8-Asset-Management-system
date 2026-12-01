@@ -1,7 +1,6 @@
 import { del, get, post, put } from "../../../shared/api/httpClient";
 import type {
   AdminUser,
-  Location,
   Tag,
   ApprovedSchema,
   SchemaImportPreview,
@@ -18,14 +17,6 @@ function normalizeSchemaStatus<T extends { status: string }>(record: T): T {
 
 export async function getUsers(): Promise<AdminUser[]> {
   return get<AdminUser[]>("/api/v1/users");
-}
-
-export async function getLocations(): Promise<Location[]> {
-  return get<Location[]>("/api/v1/locations");
-}
-
-export async function createLocation(data: Omit<Location, "id">): Promise<Location> {
-  return post<Location>("/api/v1/locations", data);
 }
 
 export async function getTags(): Promise<Tag[]> {

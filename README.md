@@ -43,6 +43,8 @@ pwsh -File ./start.ps1
 
 The script creates an ignored `.env.docker` with random local credentials and signing keys. Docker builds the apps, initializes PostgreSQL and MongoDB in named volumes, applies the PostgreSQL Alembic migrations, and creates the MongoDB collections and indexes in `property_schemas`. The script waits for all services to become healthy.
 
+On upgrade, PostgreSQL enforces the department and room rules for new assignments. Existing assets without a room stay visible until an admin assigns one. The generator updates stored proposals and approved schemas in MongoDB to include **Supported work** and records the completed update in `schema_migrations`.
+
 | Service | Default local address |
 |---|---|
 | Main app | `http://localhost:5173` |
@@ -62,7 +64,7 @@ You can also pass `-AdminEmail admin@example.edu` to `start.ps1` to run that com
 
 For live schema generation, set `OPENROUTER_API_KEY` in `.env.docker` and rerun the script. You can also configure `AI_API_KEY`, `AI_PROVIDER`, and `AI_MODEL` in the optional `services/schema-generator/backend/.env`.
 
-Sign in as the administrator, open **Admin**, create an asset type, then add an asset under **Asset Management**. Students can find the asset, open its details and request a time slot. Administrators review requests under **Booking Approvals**. Pending, negotiating and approved requests reserve the interval until cancellation or rejection.
+Sign in as the administrator and open **Admin → Departments & Rooms**. Create a department, then add a lab, lecture room, or study room under it. Create or import an asset type, then add an asset in **Asset Management** and select its room. Students can browse departments and rooms from **Home**, open asset details, and request a time slot. Administrators review requests under **Booking Approvals**. Pending, negotiating and approved requests reserve the interval until cancellation or rejection.
 
 Sign in with the main system administrator account to generate, approve, reject, and import schemas under **Admin → Schema Generation**. **Admin → Schema Import** supports previewing approved schemas.
 
@@ -131,7 +133,7 @@ See `docs/ARCHITECTURE.md` for Mermaid diagrams (class, sequence, overview).
 
 ## CI / CD
 
-- **Docker CI** (`ci-docker.yml`): starts the stack from a clean checkout using `start.ps1` and verifies PostgreSQL migrations, MongoDB indexes, sign-in, and the connection between the two backends.
+- **Docker CI** (`ci-docker.yml`): starts a clean stack using `start.ps1`, checks the PostgreSQL upgrade and MongoDB migration, and exercises schema import, room assignment, task search, and booking analytics.
 - **CI** (`ci.yml`): lint, type checks, tests, and frontend build for the main system.
 - **Generator CI** (`ci-schema-generator.yml`): path-filtered, runs only when `services/schema-generator/**` changes
 - **Deploy** (`deploy.yml`): builds SHA-tagged images, pushes to GHCR, SSH deploys, rollback command documented

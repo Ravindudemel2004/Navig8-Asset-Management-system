@@ -14,6 +14,10 @@ import { readSupportedWork, SUPPORTED_WORK } from "../../assets/models/supported
 import { updateAssetSupportedWork, uploadAssetPhoto } from "../../assets/models/client";
 import type { Asset, AttributeDefinition } from "../../assets/models/types";
 import { showToast } from "../../../shared/components/ui/Toast";
+import { useLocationsViewModel } from "../viewmodels/useLocationsViewModel";
+import { roomPath } from "../../assets/models/locations";
+import { RoomSelect } from "./RoomSelect";
+import { AssetDetailsEditor } from "./AssetDetailsEditor";
 
 const optionalWork: AttributeDefinition = {
   key: SUPPORTED_WORK, label: "Supported work", type: "array", required: false,
@@ -21,6 +25,7 @@ const optionalWork: AttributeDefinition = {
 
 export function AssetManagementPage() {
   const { assets, loading, error, reload, remove } = useAssetManagementViewModel();
+  const { locations } = useLocationsViewModel();
 
   const { assetTypes, loading: typesLoading, error: typesError } = useAssetTypesViewModel();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -33,6 +38,7 @@ export function AssetManagementPage() {
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [editingWork, setEditingWork] = useState<Asset | null>(null);
+  const [editingAsset, setEditingAsset] = useState<Asset | null>(null);
   const [savingWork, setSavingWork] = useState(false);
   const [workError, setWorkError] = useState<string | null>(null);
 
@@ -107,6 +113,7 @@ export function AssetManagementPage() {
             reload={reload}
             fields={f => ({
               typeId: f.get("typeId"),
+              locationId: f.get("locationId"),
               attributes: readAttributeValues(f, attributes),
             })}
           >
@@ -121,6 +128,7 @@ export function AssetManagementPage() {
               <option value="">Select an asset type</option>
               {assetTypes.map(type => <option key={type.id} value={type.id}>{type.name}</option>)}
             </Select>
+            <RoomSelect id="create-asset-room" locations={locations} />
             <DynamicAttributeForm key={selectedType?.id} attributes={attributes} />
           </CreateRecordForm>}
         </div>
@@ -178,12 +186,17 @@ export function AssetManagementPage() {
         ) : (
           <div className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
             <ul>
-              {assets.map(r => (
+              {assets.map(r => {
+                const place = locations.find(location => location.id === r.locationId);
+                return (
                 <li
                   key={r.id}
                   className="flex flex-wrap items-center justify-between gap-4 py-2"
                 >
-                  <span>{r.name} ({r.status})</span>
+                  <div>
+                    <span>{r.name} ({r.status})</span>
+                    <p className="text-xs text-muted">{place ? roomPath(place, locations) : "Room not assigned"}</p>
+                  </div>
                   {r.photoUrl && (
                     <img
                       src={r.photoUrl}
@@ -191,6 +204,9 @@ export function AssetManagementPage() {
                       className="max-w-xs max-h-24 rounded"
                     />
                   )}
+                  <Button variant="secondary" size="sm" onClick={() => setEditingAsset(r)}>
+                    Edit details
+                  </Button>
                   <Button variant="secondary" size="sm" onClick={() => {
                     setWorkError(null);
                     setEditingWork(r);
@@ -206,11 +222,28 @@ export function AssetManagementPage() {
                     Delete
                   </button>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           </div>
         )}
       </div>
+      {editingAsset && (
+        <AssetDetailsEditor
+          key={editingAsset.id}
+          asset={editingAsset}
+          attributes={assetTypes.find(type => type.id === editingAsset.typeId)?.attributes.filter(
+            attribute => !attribute.managed && attribute.key !== SUPPORTED_WORK,
+          ) ?? []}
+          locations={locations}
+          onClose={() => setEditingAsset(null)}
+          onSaved={() => {
+            setEditingAsset(null);
+            void reload();
+            showToast("Asset details saved", "success");
+          }}
+        />
+      )}
       {editingWork && (
         <Modal isOpen onClose={closeWorkEditor}>
           <ModalHeader title={`Supported work for ${editingWork.name}`} onClose={closeWorkEditor} />

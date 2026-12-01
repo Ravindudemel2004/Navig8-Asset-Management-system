@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 
 from app.api.v1.storage import Admin, Database, commit, required
 from app.core.config import get_settings
@@ -23,15 +23,34 @@ from app.infrastructure.db.models import (
     ServiceOfferingOrm,
     TagOrm,
 )
+from app.services.location_service import (
+    LocationKind,
+    location_view,
+    lock_locations,
+    require_room,
+    rooms_in_location,
+    set_location,
+)
 
 router = APIRouter(tags=["Catalogue"])
 Status = Literal["available", "maintenance", "retired"]
 ALLOWED_IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
-IMPORT_MANAGED_ATTRIBUTES = frozenset({"property_id", "name"})
+IMPORT_MANAGED_ATTRIBUTES = frozenset({"property_id", "name", "location"})
 
 
 class Named(BaseModel):
     name: str = Field(min_length=1, max_length=200)
+
+
+class LocationInput(Named):
+    kind: LocationKind
+    parentId: str | None = None
+
+
+class LocationPatch(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=200)
+    kind: LocationKind | None = None
+    parentId: str | None = None
 
 
 class Attribute(BaseModel):
@@ -241,7 +260,12 @@ async def search(
     if typeId:
         stmt = stmt.where(AssetOrm.asset_type_id == typeId)
     if locationId:
-        stmt = stmt.where(AssetOrm.location_id == locationId)
+        stmt = stmt.where(
+            or_(
+                AssetOrm.location_id == locationId,
+                AssetOrm.location_id.in_(rooms_in_location(locationId)),
+            )
+        )
     if status:
         stmt = stmt.where(
             AssetOrm.status.in_(("active", "available") if status == "available" else (status,))
@@ -282,13 +306,17 @@ async def get_asset(key: str, db: Database) -> dict[str, Any]:
     result = await asset_view(db, asset)
     kind = await required(db, AssetTypeOrm, asset.asset_type_id)
     result["bookable"] = kind.bookable
+    room = await db.get(LocationOrm, asset.location_id) if asset.location_id else None
+    parent = await db.get(LocationOrm, room.parent_id) if room and room.parent_id else None
+    result["location"] = location_view(room) if room else None
+    result["department"] = location_view(parent) if parent and parent.kind == "department" else None
     return result
 
 
 async def save_asset(db: Database, row: AssetOrm, data: AssetInput) -> dict[str, Any]:
     asset_type = await required(db, AssetTypeOrm, data.typeId)
-    if data.locationId:
-        await required(db, LocationOrm, data.locationId)
+    if row not in db or data.locationId != row.location_id:
+        await require_room(db, data.locationId)
     attrs = await definitions(db, data.typeId)
     defs = {
         a.key: AttributeDefinition(
@@ -306,8 +334,12 @@ async def save_asset(db: Database, row: AssetOrm, data: AssetInput) -> dict[str,
             value, required=work_definition is not None and work_definition.required
         )
     managed_values = {"property_id": row.id, "name": data.name}
+    if data.locationId:
+        place = await db.get(LocationOrm, data.locationId)
+        if place:
+            managed_values["location"] = place.name
     for attribute in attrs:
-        if is_import_managed(asset_type, attribute):
+        if attribute.key in managed_values and is_import_managed(asset_type, attribute):
             attributes[attribute.key] = managed_values[attribute.key]
     errors = AttributeValidator(defs).validate(attributes)
     if errors:
@@ -399,17 +431,42 @@ async def remove_asset(key: str, db: Database, admin: Admin) -> None:
 @router.get("/locations")
 async def locations(db: Database) -> list[dict[str, Any]]:
     return [
-        {"id": r.location_id, "name": r.name, "kind": r.kind, "parentId": r.parent_id}
-        for r in await db.scalars(select(LocationOrm).order_by(LocationOrm.name))
+        location_view(row)
+        for row in await db.scalars(
+            select(LocationOrm).order_by(LocationOrm.name, LocationOrm.location_id)
+        )
     ]
 
 
 @router.post("/locations", status_code=201)
-async def add_location(data: Named, db: Database, admin: Admin) -> dict[str, Any]:
-    row = LocationOrm(location_id=uuid4().hex, name=data.name, kind="location")
+async def add_location(data: LocationInput, db: Database, admin: Admin) -> dict[str, Any]:
+    row = LocationOrm(location_id=uuid4().hex)
+    await set_location(
+        db, row, await lock_locations(db), name=data.name, kind=data.kind, parent_id=data.parentId
+    )
     db.add(row)
     await commit(db)
-    return {"id": row.location_id, "name": row.name}
+    return location_view(row)
+
+
+@router.patch("/locations/{key}")
+async def edit_location(
+    key: str, data: LocationPatch, db: Database, admin: Admin
+) -> dict[str, Any]:
+    catalogue = await lock_locations(db)
+    row = catalogue.get(key)
+    if row is None:
+        raise HTTPException(404, "Location not found.")
+    await set_location(
+        db,
+        row,
+        catalogue,
+        name=data.name if data.name is not None else row.name,
+        kind=data.kind or row.kind,
+        parent_id=data.parentId if "parentId" in data.model_fields_set else row.parent_id,
+    )
+    await commit(db)
+    return location_view(row)
 
 
 @router.get("/tags")

@@ -37,7 +37,7 @@ export interface Asset {
   name: string;
   typeId: string;
   attributes: AttributeValue;
-  locationId: string;
+  locationId: string | null;
   photoUrl?: string | null;
   tags: string[];
   status: "available" | "maintenance" | "retired";

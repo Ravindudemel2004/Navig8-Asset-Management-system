@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { getLocations } from "../models/client";
-import type { Location } from "../models/types";
+import { getLocations, type Location } from "../../assets/models/locations";
 
 export function useLocationsViewModel() {
   const [locations, setLocations] = useState<Location[]>([]);

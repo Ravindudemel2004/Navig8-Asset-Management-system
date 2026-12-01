@@ -41,10 +41,14 @@ export function readAttributeValues(form: FormData, attributes: AttributeDefinit
   return Object.fromEntries(entries);
 }
 
-export function DynamicAttributeForm({ attributes }: { attributes: AttributeDefinition[] }) {
+export function DynamicAttributeForm({ attributes, values }: {
+  attributes: AttributeDefinition[];
+  values?: AttributeValue;
+}) {
   return (
     <div className="space-y-4">
       {attributes.map((attribute) => {
+        const value = values && attribute.key in values ? values[attribute.key] : attribute.default;
         const props = {
           id: `attr-${attribute.key}`,
           name: fieldName(attribute.key),
@@ -58,13 +62,13 @@ export function DynamicAttributeForm({ attributes }: { attributes: AttributeDefi
               id={props.id}
               name={props.name}
               required={attribute.required}
-              value={attribute.default}
+              value={value}
             />
           );
         }
         if (attribute.type === "boolean") {
           return (
-            <Select key={attribute.key} {...props}>
+            <Select key={attribute.key} {...props} defaultValue={typeof value === "boolean" ? String(value) : ""}>
               <option value="">Select an option</option>
               <option value="true">Yes</option>
               <option value="false">No</option>
@@ -72,8 +76,9 @@ export function DynamicAttributeForm({ attributes }: { attributes: AttributeDefi
           );
         }
         if (attribute.type === "enum") {
+          const selected = attribute.options?.findIndex(option => option === value) ?? -1;
           return (
-            <Select key={attribute.key} {...props}>
+            <Select key={attribute.key} {...props} defaultValue={selected === -1 ? "" : selected}>
               <option value="">Select an option</option>
               {attribute.options?.map((option, index) => (
                 <option key={index} value={index}>{option}</option>
@@ -86,6 +91,7 @@ export function DynamicAttributeForm({ attributes }: { attributes: AttributeDefi
           <Input
             key={attribute.key}
             {...props}
+            defaultValue={value == null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value)}
             type={numeric ? "number" : attribute.type === "date" ? "date" : "text"}
             step={attribute.type === "integer" ? 1 : numeric ? "any" : undefined}
             placeholder={attribute.type === "array" ? '["item"]' : attribute.type === "object" ? '{"key": "value"}' : undefined}

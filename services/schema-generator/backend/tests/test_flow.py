@@ -1,3 +1,4 @@
+import asyncio
 from uuid import uuid4
 from datetime import UTC, datetime, timedelta
 
@@ -6,6 +7,8 @@ from jose import jwt
 from pymongo import MongoClient
 
 from app.config.settings import settings
+from app.database import close_db, init_db
+from app.database.migrations import SUPPORTED_WORK_MIGRATION
 from app.main import app
 from app.services.ai_service import AIService
 from app.services.validation_service import generate_json_schema, validate_and_enforce_schema
@@ -45,6 +48,50 @@ def test_supported_work_is_required_and_preserves_model_suggestions():
         assert work["type"] == "array"
         assert work["items"]["type"] == "string"
         assert work.get("default", []) == (["Inspect circuits", "Solder terminals"] if suggestions else [])
+
+
+def test_startup_updates_legacy_schema_documents(monkeypatch):
+    name = "navig8_test_" + uuid4().hex
+    monkeypatch.setattr(settings, "DB_NAME", name)
+    definition = {
+        "name": "Test equipment",
+        "fields": [{"name": "power", "type": "number"}],
+        "json_schema": {
+            "title": "Test equipment",
+            "properties": {"power": {"type": "number", "minimum": 1}},
+            "required": ["power"],
+        },
+    }
+
+    async def start_database():
+        await init_db()
+        await close_db()
+
+    with MongoClient(settings.MONGODB_URI, serverSelectionTimeoutMS=3000) as connection:
+        db = connection[name]
+        try:
+            db.schema_proposals.insert_one({
+                "proposal_id": "legacy-proposal", "status": "approved", "schema_definition": definition,
+            })
+            db.schemas.insert_one({
+                "schema_id": "legacy-schema", "version": 1, "schema_definition": definition,
+            })
+            asyncio.run(start_database())
+            marker = db.schema_migrations.find_one({"_id": SUPPORTED_WORK_MIGRATION})
+            assert marker is not None
+            proposal = db.schema_proposals.find_one({"proposal_id": "legacy-proposal"})
+            assert proposal["status"] == "approved"
+            approved = db.schemas.find_one({"schema_id": "legacy-schema"})
+            for row in (proposal, approved):
+                schema = row["schema_definition"]["json_schema"]
+                assert schema["properties"]["power"]["minimum"] == 1
+                assert schema["required"] == ["power", "supported_work"]
+                assert schema["properties"]["supported_work"]["items"]["type"] == "string"
+            asyncio.run(start_database())
+            assert db.schema_migrations.find_one({"_id": SUPPORTED_WORK_MIGRATION}) == marker
+            assert db.schemas.find_one({"schema_id": "legacy-schema"}) == approved
+        finally:
+            connection.drop_database(name)
 
 
 def test_approved_schema_export(monkeypatch):

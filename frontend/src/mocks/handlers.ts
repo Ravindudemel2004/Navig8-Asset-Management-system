@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw";
 import type { DashboardStats } from "../features/admin/models/types";
 import { SUPPORTED_WORK, supportedWorkTasks } from "../features/assets/models/supportedWork";
+import { isRoom, type Location, type LocationInput } from "../features/assets/models/locations";
 
 const createdAt = "2026-01-01T00:00:00Z";
 
@@ -25,13 +26,6 @@ interface Asset {
   bookable: boolean;
   createdAt: string;
   updatedAt: string;
-}
-
-interface Location {
-  id: string;
-  name: string;
-  building?: string;
-  floor?: string;
 }
 
 interface Tag {
@@ -72,10 +66,19 @@ const types: AssetType[] = [
 
 const assets: Asset[] = [
   { id: "lab-02", name: "Electronics Lab 02", typeId: "lab", locationId: "loc-1", status: "available", attributes: { capacity: 30 }, tags: [], bookable: true, createdAt, updatedAt: createdAt },
-  { id: "hall-a", name: "Engineering Lecture Hall A", typeId: "hall", locationId: "loc-1", status: "available", attributes: { seats: 100 }, tags: [], bookable: true, createdAt, updatedAt: createdAt },
+  { id: "hall-a", name: "Engineering Lecture Hall A", typeId: "hall", locationId: "loc-2", status: "available", attributes: { seats: 100 }, tags: [], bookable: true, createdAt, updatedAt: createdAt },
 ];
 
-const locations: Location[] = [{ id: "loc-1", name: "Engineering Building", building: "Eng", floor: "1" }];
+const locations: Location[] = [
+  { id: "dept-1", name: "Computer Engineering", kind: "department", parentId: null },
+  { id: "loc-1", name: "Electronics Lab", kind: "lab", parentId: "dept-1" },
+  { id: "loc-2", name: "Lecture Hall A", kind: "lecture_room", parentId: "dept-1" },
+];
+
+function isAssignedRoom(id: unknown) {
+  return locations.some(place => place.id === id && isRoom(place.kind)
+    && locations.some(parent => parent.id === place.parentId && parent.kind === "department"));
+}
 const tags: Tag[] = [{ id: "tag-1", name: "Computer" }];
 const schemas: Schema[] = [{ id: "schema-microscope", title: "Microscope", approvedAt: "2026-01-10T00:00:00Z" }];
 const bookings: Booking[] = [
@@ -229,7 +232,7 @@ export const handlers = [
         : words.every(word => a.name.toLowerCase().includes(word)
           || supportedWorkTasks(a.attributes[SUPPORTED_WORK]).some(task => task.toLowerCase().includes(word)))) &&
       (!typeId || a.typeId === typeId) &&
-      (!locationId || a.locationId === locationId) &&
+      (!locationId || a.locationId === locationId || locations.some(place => place.id === a.locationId && place.parentId === locationId)) &&
       (!status || a.status === status) &&
       tagFilter.every((t) => a.tags.includes(t)),
     ).sort((a, b) =>
@@ -247,12 +250,15 @@ export const handlers = [
     const asset = assets.find((a) => a.id === params.id);
     if (!asset) return HttpResponse.json({ error: { code: "not_found", message: "Asset not found" } }, { status: 404 });
     const type = types.find((t) => t.id === asset.typeId);
-    return HttpResponse.json({ ...asset, bookable: type?.bookable ?? true });
+    const location = locations.find(place => place.id === asset.locationId) ?? null;
+    const department = locations.find(place => place.id === location?.parentId && place.kind === "department") ?? null;
+    return HttpResponse.json({ ...asset, bookable: type?.bookable ?? true, location, department });
   }),
 
   http.post("/api/v1/assets", async ({ request }) => {
     if (!isAdmin(request)) return forbidden();
     const data = await request.json() as Record<string, unknown>;
+    if (!isAssignedRoom(data.locationId)) return HttpResponse.json({ detail: "Select a room." }, { status: 422 });
     const now = new Date().toISOString();
     const created = { id: `asset-${Date.now()}`, name: String(data.name ?? "Untitled"), typeId: String(data.typeId ?? ""), locationId: (data.locationId as string | null) ?? null, status: (data.status as string) ?? "available", attributes: (data.attributes as Record<string, unknown>) ?? {}, tags: (data.tags as string[]) ?? [], bookable: true, createdAt: now, updatedAt: now };
     assets.push(created as typeof assets[number]);
@@ -264,6 +270,9 @@ export const handlers = [
     const index = assets.findIndex((a) => a.id === params.id);
     if (index === -1) return HttpResponse.json({ error: { code: "not_found", message: "Asset not found" } }, { status: 404 });
     const data = await request.json() as Record<string, unknown>;
+    if ("locationId" in data && !isAssignedRoom(data.locationId)) {
+      return HttpResponse.json({ detail: "Select a room." }, { status: 422 });
+    }
     assets[index] = { ...assets[index], ...data, updatedAt: new Date().toISOString() } as typeof assets[number];
     return HttpResponse.json(assets[index]);
   }),
@@ -288,11 +297,30 @@ export const handlers = [
   http.get("/api/v1/locations", () => HttpResponse.json(locations)),
 
   http.post("/api/v1/locations", async ({ request }) => {
-    if (!isAdmin(request)) return forbidden();
-    const data = await request.json() as Record<string, string>;
-    const created = { id: `loc-${Date.now()}`, name: data.name, building: data.building, floor: data.floor };
-    locations.push(created as typeof locations[number]);
+    if (!isAdmin(request)) return signedIn(request) ? forbidden() : unauthorized();
+    const data = await request.json() as LocationInput;
+    if (data.kind !== "department" && !locations.some(place => place.id === data.parentId && place.kind === "department")) {
+      return HttpResponse.json({ detail: "Select a department for this room." }, { status: 422 });
+    }
+    const created = { ...data, id: `loc-${Date.now()}` };
+    locations.push(created);
     return HttpResponse.json(created, { status: 201 });
+  }),
+
+  http.patch("/api/v1/locations/:id", async ({ request, params }) => {
+    if (!isAdmin(request)) return signedIn(request) ? forbidden() : unauthorized();
+    const place = locations.find(item => item.id === params.id);
+    if (!place) return HttpResponse.json({ detail: "Location not found." }, { status: 404 });
+    const data = { ...place, ...await request.json() as Partial<LocationInput> };
+    if (isRoom(data.kind) && !locations.some(parent => parent.id === data.parentId && parent.id !== place.id && parent.kind === "department")) {
+      return HttpResponse.json({ detail: "Select a department for this room." }, { status: 422 });
+    }
+    if ((isRoom(data.kind) && locations.some(room => room.parentId === place.id))
+      || (data.kind === "department" && assets.some(asset => asset.locationId === place.id))) {
+      return HttpResponse.json({ detail: "Move dependent rooms or assets before changing the location type." }, { status: 409 });
+    }
+    Object.assign(place, data);
+    return HttpResponse.json(place);
   }),
 
   http.get("/api/v1/tags", () => HttpResponse.json(tags)),

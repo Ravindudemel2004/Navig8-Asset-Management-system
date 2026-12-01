@@ -4,10 +4,12 @@ on:
   pull_request:
     paths:
       - "services/schema-generator/**"
+      - ".github/workflows/ci-schema-generator.yml"
     branches: [main, develop]
   push:
     paths:
       - "services/schema-generator/**"
+      - ".github/workflows/ci-schema-generator.yml"
     branches: [main, develop]
 
 jobs:
@@ -35,7 +37,7 @@ jobs:
           pip install -r requirements.txt
           pip install pytest pytest-asyncio
 
-      - name: Run tests
+      - name: Test generator and MongoDB upgrades
         run: python -m pytest tests -v --tb=short
         env:
           MONGODB_URI: mongodb://localhost:27017

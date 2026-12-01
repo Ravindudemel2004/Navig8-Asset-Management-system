@@ -10,7 +10,7 @@ const navItems = [
   { to: "/admin/asset-types", label: "Asset Types", icon: Database },
   { to: "/admin/schema-import", label: "Schema Import", icon: FileCode },
   { to: "/admin/schema-generation", label: "Schema Generation", icon: FileText },
-  { to: "/admin/locations", label: "Locations", icon: MapPin },
+  { to: "/admin/locations", label: "Departments & Rooms", icon: MapPin },
   { to: "/admin/reports", label: "Reports", icon: BarChart2 },
   { to: "/admin/users", label: "Users", icon: Users },
 ];

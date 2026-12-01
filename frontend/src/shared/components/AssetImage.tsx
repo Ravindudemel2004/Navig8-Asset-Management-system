@@ -22,7 +22,7 @@ const PLACEHOLDERS: Record<AssetDomain, string> = {
   generic: "/images/placeholders/generic-800.webp",
 };
 
-interface AssetImageProps extends ImgHTMLAttributes<HTMLImageElement> {
+interface AssetImageProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, "src"> {
   src?: string | null;
   domain?: AssetDomain;
   alt?: string;

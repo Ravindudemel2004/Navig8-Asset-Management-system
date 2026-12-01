@@ -3,6 +3,7 @@ import axios, {
   type AxiosRequestConfig,
   type AxiosError,
 } from "axios";
+import { expireSession, getSessionToken } from "./session";
 
 export interface ApiError {
   code: string;
@@ -11,6 +12,7 @@ export interface ApiError {
 }
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "";
+const anonymousAuthEndpoints = new Set(["/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/token"]);
 
 const httpClient: AxiosInstance = axios.create({
   baseURL: API_BASE_URL,
@@ -23,7 +25,7 @@ const httpClient: AxiosInstance = axios.create({
 
 httpClient.interceptors.request.use(
   (config) => {
-    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+    const token = anonymousAuthEndpoints.has(config.url ?? "") ? null : getSessionToken();
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -35,6 +37,12 @@ httpClient.interceptors.request.use(
 httpClient.interceptors.response.use(
   (response) => response.data,
   (error: AxiosError) => {
+    if (error.response?.status === 401) {
+      const token = getSessionToken();
+      if (token && error.config?.headers.get("Authorization") === `Bearer ${token}`) {
+        expireSession(token);
+      }
+    }
     const responseData = error.response?.data as
       | { detail?: string; error?: { code?: string; message?: string; details?: unknown } }
       | undefined;

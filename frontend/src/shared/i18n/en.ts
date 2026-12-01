@@ -23,6 +23,7 @@ const messages = {
   maintenance: "Maintenance",
   rejected: "Rejected",
   motif: "Signature stripes",
+  motion: "Motion",
   fast: "Fast",
   base: "Base",
   slow: "Slow",
