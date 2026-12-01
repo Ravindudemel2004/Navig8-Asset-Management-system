@@ -1,0 +1,226 @@
+.foundation {
+  min-height: 100vh;
+  background: var(--surface);
+  color: var(--ink);
+  font:
+    400 14px/1.5 "DM Sans",
+    system-ui,
+    sans-serif;
+}
+.foundation header {
+  background: var(--card);
+  border-bottom: 1px solid var(--slate-100);
+}
+.foundation-bar,
+.foundation main {
+  max-width: 1280px;
+  padding-inline: 24px;
+  margin: auto;
+}
+.foundation-bar {
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.wordmark,
+.mode-picker,
+.mode-picker button,
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.wordmark {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--navy-900);
+}
+.guide {
+  padding-left: 24px;
+  border-left: 1px solid var(--slate-100);
+  color: var(--muted);
+}
+.mode-picker {
+  margin-left: auto;
+  background: var(--surface);
+  padding: 4px;
+  gap: 0;
+  border-radius: 10px;
+}
+.mode-picker button {
+  cursor: pointer;
+  padding: 6px 10px;
+  color: var(--muted);
+  border-radius: 8px;
+}
+.mode-picker button:hover {
+  background: var(--navy-50);
+}
+.mode-picker button[aria-pressed="true"] {
+  background: var(--card);
+  box-shadow: var(--shadow-raised);
+  color: var(--navy-700);
+}
+.foundation svg:not(.cover) {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.75;
+}
+.foundation main {
+  padding-block: 48px 64px;
+  display: grid;
+  gap: 32px;
+}
+.intro,
+.specimens {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 24px;
+}
+.intro {
+  align-items: center;
+  padding-bottom: 32px;
+  border-bottom: 1px solid var(--slate-100);
+}
+.intro > div {
+  grid-column: span 8;
+}
+.cover {
+  width: 100%;
+  height: 160px;
+  border-radius: 14px;
+  grid-column: span 4;
+}
+.foundation h1,
+.sample {
+  font:
+    400 clamp(36px, 4vw, 48px)/1.2 "DM Serif Display",
+    Georgia,
+    serif;
+  color: var(--navy-900);
+}
+.intro p {
+  max-width: 55ch;
+  color: var(--muted);
+  font-size: 16px;
+  margin-top: 12px;
+}
+.foundation h2 {
+  font-size: 22px;
+  line-height: 1.2;
+  font-weight: 700;
+  margin-bottom: 16px;
+}
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.swatch,
+.panel {
+  background: var(--card);
+  border: 1px solid var(--slate-100);
+  border-radius: 14px;
+  padding: 20px;
+}
+.swatch > div {
+  height: 64px;
+  border-radius: 8px;
+  border: 1px solid var(--slate-100);
+  margin-bottom: 12px;
+}
+.swatch strong,
+.swatch code {
+  display: block;
+}
+.foundation code,
+.foundation small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.specimens > section:first-child {
+  grid-column: span 7;
+}
+.specimens > section:last-child {
+  grid-column: span 5;
+}
+.sample {
+  font-size: 36px;
+  margin: 8px 0;
+}
+.panel hr {
+  border-color: var(--slate-100);
+  margin: 16px 0;
+}
+.panel p:last-child {
+  margin: 4px 0;
+}
+.status-list {
+  display: grid;
+  gap: 8px;
+}
+.status-list > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.status-chip {
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-weight: 500;
+}
+.foundation button:focus-visible {
+  outline: 2px solid var(--navy-700);
+  outline-offset: 2px;
+}
+.foundation button {
+  transition: background-color 150ms ease-out;
+}
+.foundation main {
+  animation: foundation-in 250ms ease-out;
+}
+@keyframes foundation-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (max-width: 767px) {
+  .foundation-bar,
+  .foundation main {
+    padding-inline: 16px;
+  }
+  .guide,
+  .mode-picker button span {
+    display: none;
+  }
+  .intro > div,
+  .cover,
+  .specimens > section:first-child,
+  .specimens > section:last-child {
+    grid-column: 1/-1;
+  }
+  .cover {
+    height: 76px;
+  }
+  .foundation main {
+    padding-top: 32px;
+  }
+  .swatches {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .swatch {
+    padding: 12px;
+  }
+  .sample {
+    font-size: 28px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .foundation * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

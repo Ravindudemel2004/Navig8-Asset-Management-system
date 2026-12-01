@@ -1,0 +1,329 @@
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any, Literal
+from uuid import uuid4
+
+from fastapi import APIRouter, File, HTTPException, Query, UploadFile
+from pydantic import BaseModel, Field
+from sqlalchemy import delete, func, select
+
+from app.api.v1.storage import Admin, Database, commit, required
+from app.core.config import get_settings
+from app.domain.entities.attribute_definition import AttributeDefinition
+from app.domain.rules.attribute_validator import AttributeValidator
+from app.infrastructure.db.models import (
+    AssetOrm,
+    AssetTagOrm,
+    AssetTypeOrm,
+    AttributeDefinitionOrm,
+    LocationOrm,
+    TagOrm,
+)
+
+router = APIRouter(tags=["Catalogue"])
+Status = Literal["available", "maintenance", "retired"]
+ALLOWED_IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
+
+
+class Named(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+
+
+class Attribute(BaseModel):
+    key: str = Field(min_length=1, max_length=100)
+    label: str = Field(min_length=1, max_length=200)
+    type: Literal["string", "number", "integer", "date", "enum", "boolean", "array", "object"]
+    required: bool = False
+    options: list[str] | None = None
+    unit: str | None = None
+
+
+class TypeInput(Named):
+    bookable: bool = True
+    attributes: list[Attribute] = []
+
+
+class TypePatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    bookable: bool | None = None
+    attributes: list[Attribute] | None = None
+
+
+class AssetInput(Named):
+    typeId: str
+    locationId: str | None = None
+    tags: list[str] = []
+    status: Status = "available"
+    attributes: dict[str, Any] = {}
+
+
+class AssetPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    typeId: str | None = None
+    locationId: str | None = None
+    tags: list[str] | None = None
+    status: Status | None = None
+    attributes: dict[str, Any] | None = None
+
+
+async def definitions(db: Database, type_id: str) -> Sequence[AttributeDefinitionOrm]:
+    return (
+        await db.scalars(
+            select(AttributeDefinitionOrm)
+            .where(AttributeDefinitionOrm.asset_type_id == type_id)
+            .order_by(AttributeDefinitionOrm.id)
+        )
+    ).all()
+
+
+def add_definitions(db: Database, type_id: str, attrs: list[Attribute]) -> None:
+    for a in attrs:
+        db.add(
+            AttributeDefinitionOrm(
+                asset_type_id=type_id,
+                key=a.key,
+                label=a.label,
+                data_type="string" if a.type == "enum" else a.type,
+                required=a.required,
+                unit=a.unit,
+                enum_values=a.options,
+            )
+        )
+
+
+async def type_view(db: Database, row: AssetTypeOrm) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "name": row.name,
+        "version": row.version,
+        "bookable": row.bookable,
+        "createdAt": row.created_at,
+        "attributes": [
+            {
+                "key": a.key,
+                "label": a.label,
+                "type": "enum" if a.enum_values else a.data_type,
+                "required": a.required,
+                "unit": a.unit,
+                "options": a.enum_values,
+            }
+            for a in await definitions(db, row.id)
+        ],
+    }
+
+
+@router.get("/asset-types")
+async def types(db: Database) -> list[dict[str, Any]]:
+    return [
+        await type_view(db, r)
+        for r in await db.scalars(select(AssetTypeOrm).order_by(AssetTypeOrm.name))
+    ]
+
+
+@router.get("/asset-types/{key}")
+async def get_type(key: str, db: Database) -> dict[str, Any]:
+    return await type_view(db, await required(db, AssetTypeOrm, key))
+
+
+@router.post("/asset-types", status_code=201)
+async def new_type(data: TypeInput, db: Database, admin: Admin) -> dict[str, Any]:
+    row = AssetTypeOrm(
+        id=uuid4().hex,
+        code=uuid4().hex,
+        name=data.name,
+        bookable=data.bookable,
+        created_by=admin.user_id,
+    )
+    db.add(row)
+    await db.flush()
+    add_definitions(db, row.id, data.attributes)
+    await commit(db)
+    return await type_view(db, row)
+
+
+@router.patch("/asset-types/{key}")
+async def patch_type(key: str, data: TypePatch, db: Database, admin: Admin) -> dict[str, Any]:
+    row = await required(db, AssetTypeOrm, key, True)
+    if data.name is not None:
+        row.name = data.name
+    if data.bookable is not None:
+        row.bookable = data.bookable
+    if data.attributes is not None:
+        await db.execute(
+            delete(AttributeDefinitionOrm).where(AttributeDefinitionOrm.asset_type_id == key)
+        )
+        add_definitions(db, key, data.attributes)
+    row.version += 1
+    await commit(db)
+    return await type_view(db, row)
+
+
+async def asset_view(db: Database, row: AssetOrm) -> dict[str, Any]:
+    tags = await db.scalars(select(AssetTagOrm.tag_id).where(AssetTagOrm.asset_id == row.id))
+    return {
+        "id": row.id,
+        "name": row.name,
+        "typeId": row.asset_type_id,
+        "locationId": row.location_id,
+        "attributes": row.attributes or {},
+        "photoUrl": row.photo_url,
+        "status": "available" if row.status == "active" else row.status,
+        "tags": list(tags),
+        "createdAt": row.created_at,
+    }
+
+
+@router.get("/assets")
+async def search(
+    db: Database,
+    query: str = "",
+    typeId: str = "",
+    locationId: str = "",
+    status: Status | None = None,
+    tags: list[str] = Query(default=[]),
+    page: int = Query(1, ge=1),
+    pageSize: int = Query(50, ge=1, le=200),
+) -> dict[str, Any]:
+    stmt = select(AssetOrm)
+    if query:
+        stmt = stmt.where(AssetOrm.name.icontains(query, autoescape=True))
+    if typeId:
+        stmt = stmt.where(AssetOrm.asset_type_id == typeId)
+    if locationId:
+        stmt = stmt.where(AssetOrm.location_id == locationId)
+    if status:
+        stmt = stmt.where(
+            AssetOrm.status.in_(("active", "available") if status == "available" else (status,))
+        )
+    for tag in tags:
+        stmt = stmt.where(
+            AssetOrm.id.in_(select(AssetTagOrm.asset_id).where(AssetTagOrm.tag_id == tag))
+        )
+    count = await db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+    rows = await db.scalars(
+        stmt.order_by(AssetOrm.name, AssetOrm.id).offset((page - 1) * pageSize).limit(pageSize)
+    )
+    return {
+        "assets": [await asset_view(db, r) for r in rows],
+        "meta": {
+            "total": count,
+            "page": page,
+            "pageSize": pageSize,
+            "totalPages": (count + pageSize - 1) // pageSize,
+        },
+    }
+
+
+@router.get("/assets/{key}")
+async def get_asset(key: str, db: Database) -> dict[str, Any]:
+    asset = await required(db, AssetOrm, key)
+    result = await asset_view(db, asset)
+    kind = await required(db, AssetTypeOrm, asset.asset_type_id)
+    result["bookable"] = kind.bookable
+    return result
+
+
+async def save_asset(db: Database, row: AssetOrm, data: AssetInput) -> dict[str, Any]:
+    await required(db, AssetTypeOrm, data.typeId)
+    if data.locationId:
+        await required(db, LocationOrm, data.locationId)
+    defs = {
+        a.key: AttributeDefinition(
+            a.key, a.label, a.data_type, a.required, enum_values=a.enum_values
+        )
+        for a in await definitions(db, data.typeId)
+    }
+    errors = AttributeValidator(defs).validate(data.attributes)
+    if errors:
+        raise HTTPException(422, "; ".join(errors))
+    for tag in set(data.tags):
+        await required(db, TagOrm, tag)
+    row.name, row.asset_type_id, row.location_id = data.name, data.typeId, data.locationId or None
+    row.status, row.attributes = data.status, data.attributes
+    db.add(row)
+    await db.flush()
+    await db.execute(delete(AssetTagOrm).where(AssetTagOrm.asset_id == row.id))
+    db.add_all([AssetTagOrm(asset_id=row.id, tag_id=t) for t in set(data.tags)])
+    await commit(db)
+    return await asset_view(db, row)
+
+
+@router.post("/assets", status_code=201)
+async def new_asset(data: AssetInput, db: Database, admin: Admin) -> dict[str, Any]:
+    return await save_asset(db, AssetOrm(id=uuid4().hex, created_by=admin.user_id), data)
+
+
+@router.post("/assets/{key}/photo")
+async def upload_asset_photo(
+    key: str,
+    db: Database,
+    admin: Admin,
+    file: UploadFile = File(...),
+) -> dict[str, Any]:
+    asset = await required(db, AssetOrm, key, True)
+    settings = get_settings()
+    suffix = Path(file.filename or "").suffix.lower()
+    if suffix not in ALLOWED_IMAGE_SUFFIXES:
+        raise HTTPException(422, "Unsupported image type; use jpg, jpeg, png, webp or gif")
+    content = await file.read()
+    if len(content) > settings.media_max_upload_mb * 1024 * 1024:
+        raise HTTPException(413, "Image exceeds the maximum upload size")
+    media_root = Path(settings.media_dir)
+    media_root.mkdir(parents=True, exist_ok=True)
+    file_name = f"asset-{asset.id}-{uuid4().hex}{suffix}"
+    (media_root / file_name).write_bytes(content)
+    asset.photo_url = f"{settings.media_url_prefix}/{file_name}"
+    await commit(db)
+    return await asset_view(db, asset)
+
+
+@router.patch("/assets/{key}")
+async def patch_asset(key: str, data: AssetPatch, db: Database, admin: Admin) -> dict[str, Any]:
+    row = await required(db, AssetOrm, key, True)
+    values = await asset_view(db, row)
+    changes = data.model_dump(exclude_unset=True)
+    if any(v is None for k, v in changes.items() if k != "locationId"):
+        raise HTTPException(422, "Only locationId may be null")
+    return await save_asset(db, row, AssetInput.model_validate(values | changes))
+
+
+@router.delete("/assets/{key}", status_code=204)
+async def remove_asset(key: str, db: Database, admin: Admin) -> None:
+    row = await required(db, AssetOrm, key, True)
+    await db.execute(delete(AssetTagOrm).where(AssetTagOrm.asset_id == key))
+    await db.delete(row)
+    await commit(db)
+
+
+@router.get("/locations")
+async def locations(db: Database) -> list[dict[str, Any]]:
+    return [
+        {"id": r.location_id, "name": r.name, "kind": r.kind, "parentId": r.parent_id}
+        for r in await db.scalars(select(LocationOrm).order_by(LocationOrm.name))
+    ]
+
+
+@router.post("/locations", status_code=201)
+async def add_location(data: Named, db: Database, admin: Admin) -> dict[str, Any]:
+    row = LocationOrm(location_id=uuid4().hex, name=data.name, kind="location")
+    db.add(row)
+    await commit(db)
+    return {"id": row.location_id, "name": row.name}
+
+
+@router.get("/tags")
+async def tags(db: Database) -> list[dict[str, Any]]:
+    return [
+        {"id": r.tag_id, "name": r.label}
+        for r in await db.scalars(select(TagOrm).order_by(TagOrm.label))
+    ]
+
+
+@router.post("/tags", status_code=201)
+async def add_tag(data: Named, db: Database, admin: Admin) -> dict[str, Any]:
+    if len(data.name) > 100:
+        raise HTTPException(422, "Tag exceeds 100 characters")
+    row = TagOrm(tag_id=uuid4().hex, label=data.name)
+    db.add(row)
+    await commit(db)
+    return {"id": row.tag_id, "name": row.label}

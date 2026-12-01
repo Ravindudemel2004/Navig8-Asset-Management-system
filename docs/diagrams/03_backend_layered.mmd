@@ -1,0 +1,105 @@
+classDiagram
+direction TB
+namespace ApiLayer {
+  class AssetRouter {
+    +GET assets
+    +POST assets
+  }
+  class BookingRouter {
+    +POST bookings
+    +PATCH bookings_id_decision
+  }
+  class SchemaImportRouter {
+    +GET schema-sources
+    +GET schema-sources_id_preview
+    +POST asset-types_import
+  }
+  class AuthDependency {
+    +currentUser()
+    +requireRole(role)
+  }
+}
+namespace ServiceLayer {
+  class AssetService {
+    +register(dto)
+    +search(query, tags)
+  }
+  class BookingService {
+    +request(dto, user)
+    +decide(id, decision)
+  }
+  class SchemaImportService {
+    +listApproved()
+    +preview(schemaId)
+    +importType(draft, admin)
+  }
+  class ReportService {
+    +utilization(range)
+  }
+}
+namespace DomainLayer {
+  class Asset
+  class AssetType
+  class Booking
+  class AssetTypeDraft
+  class AssetTypeRegistry {
+    +validate(type, attributes)
+    +register(draft)
+  }
+  class JsonSchemaMapper {
+    +toDraft(jsonSchema)
+  }
+  class AssetRepository {
+    <<interface>>
+  }
+  class AssetTypeRepository {
+    <<interface>>
+  }
+  class BookingRepository {
+    <<interface>>
+  }
+  class SchemaGeneratorGateway {
+    <<interface>>
+    +listApproved()
+    +exportSchema(id)
+  }
+  class ExternalSystemGateway {
+    <<interface>>
+    +requestAccess()
+  }
+}
+namespace InfrastructureLayer {
+  class SqlAssetRepository
+  class SqlAssetTypeRepository
+  class SqlBookingRepository
+  class AuditLogStore
+  class HttpSchemaGeneratorGateway
+  class GymGateway
+  class AuditoriumGateway
+  class LibraryGateway
+}
+AssetRouter ..> AssetService
+BookingRouter ..> BookingService
+SchemaImportRouter ..> SchemaImportService
+AssetRouter ..> AuthDependency
+SchemaImportRouter ..> AuthDependency
+AssetService ..> AssetTypeRegistry
+AssetService ..> AssetRepository
+BookingService ..> BookingRepository
+BookingService ..> ExternalSystemGateway
+ReportService ..> BookingRepository
+SchemaImportService ..> SchemaGeneratorGateway
+SchemaImportService ..> JsonSchemaMapper
+SchemaImportService ..> AssetTypeRegistry
+AssetTypeRegistry ..> AssetTypeRepository
+JsonSchemaMapper ..> AssetTypeDraft
+AssetService ..> Asset
+BookingService ..> Booking
+Asset --> AssetType
+SqlAssetRepository ..|> AssetRepository
+SqlAssetTypeRepository ..|> AssetTypeRepository
+SqlBookingRepository ..|> BookingRepository
+HttpSchemaGeneratorGateway ..|> SchemaGeneratorGateway
+GymGateway ..|> ExternalSystemGateway
+AuditoriumGateway ..|> ExternalSystemGateway
+LibraryGateway ..|> ExternalSystemGateway

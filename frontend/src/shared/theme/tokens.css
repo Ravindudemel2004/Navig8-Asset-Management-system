@@ -1,0 +1,86 @@
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --navy-900: #2e2d55;
+  --navy-800: #3a3970;
+  --navy-700: #45447a;
+  --navy-50: #f1f1f8;
+  --slate-300: #a8bdcb;
+  --slate-100: #dde6ec;
+  --surface: #f5f7fb;
+  --card: #ffffff;
+  --ink: #1b1b33;
+  --muted: #5e6178;
+  --success: #1f8a5b;
+  --success-bg: #e6f4ec;
+  --warning: #a16207;
+  --warning-bg: #fef3c7;
+  --info: #4f46e5;
+  --info-bg: #eef0ff;
+  --danger: #b42318;
+  --danger-bg: #fdecea;
+  --success-text: #176540;
+  --warning-text: #815006;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --navy-900: #cfcef8;
+  --navy-800: #bdbcf4;
+  --navy-700: #a9a8f0;
+  --navy-50: #2c2b46;
+  --slate-300: #839daf;
+  --slate-100: #3a3b50;
+  --surface: #12121f;
+  --card: #1b1b30;
+  --ink: #ededf7;
+  --muted: #b0b1c5;
+  --success: #87dcb1;
+  --success-bg: #17392e;
+  --warning: #f2cd82;
+  --warning-bg: #40311a;
+  --info: #c6c4ff;
+  --info-bg: #302e53;
+  --danger: #ffaca5;
+  --danger-bg: #462729;
+  --success-text: var(--success);
+  --warning-text: var(--warning);
+}
+@theme inline {
+  --color-navy-900: var(--navy-900);
+  --color-navy-800: var(--navy-800);
+  --color-navy-700: var(--navy-700);
+  --color-navy-50: var(--navy-50);
+  --color-slate-300: var(--slate-300);
+  --color-slate-100: var(--slate-100);
+  --color-surface: var(--surface);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-success: var(--success);
+  --color-success-bg: var(--success-bg);
+  --color-warning: var(--warning);
+  --color-warning-bg: var(--warning-bg);
+  --color-info: var(--info);
+  --color-info-bg: var(--info-bg);
+  --color-danger: var(--danger);
+  --color-danger-bg: var(--danger-bg);
+  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-display: "DM Serif Display", Georgia, serif;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 22px;
+  --text-2xl: 28px;
+  --text-3xl: 36px;
+  --text-4xl: 48px;
+  --spacing: 4px;
+  --container-content: 1280px;
+  --radius-control: 8px;
+  --radius-card: 14px;
+  --radius-chip: 999px;
+  --shadow-raised: 0 1px 3px rgba(46, 45, 85, 0.08);
+  --shadow-overlay: 0 12px 32px rgba(46, 45, 85, 0.16);
+  --default-transition-duration: 150ms;
+  --default-transition-timing-function: ease-out;
+}

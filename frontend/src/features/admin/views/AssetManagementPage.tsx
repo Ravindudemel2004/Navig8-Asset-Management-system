@@ -1,0 +1,158 @@
+import { useAssetTypesViewModel } from "../viewmodels/useAssetTypesViewModel";
+import { CreateRecordForm } from "./CreateRecordForm";
+import { useAssetManagementViewModel } from "../viewmodels/useAssetManagementViewModel";
+import { EmptyState } from "../../../shared/components/ui/EmptyState";
+import { useState } from "react";
+import { Input } from "../../../shared/components/ui/Input";
+import { Button } from "../../../shared/components/ui/Button";
+import { uploadAssetPhoto } from "../../assets/models/client";
+import { showToast } from "../../../shared/components/ui/Toast";
+
+export function AssetManagementPage() {
+  const { assets, loading, error, reload, remove } = useAssetManagementViewModel();
+
+  const { assetTypes } = useAssetTypesViewModel();
+
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+
+  if (loading) return <div className="py-12 text-center">Loading...</div>;
+  if (error) return <div className="py-12 text-center text-red-600">{error}</div>;
+
+  const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setPhotoFile(file);
+      const url = URL.createObjectURL(file);
+      setPhotoUrl(url);
+    }
+  };
+
+  const handlePhotoUpload = async () => {
+    if (!photoFile) return;
+    try {
+      // Upload photo for the first asset in the list (if exists)
+      if (assets.length > 0) {
+        await uploadAssetPhoto(assets[0].id, photoFile);
+        await reload();
+        showToast("Photo uploaded", "success");
+      } else {
+        showToast("Create an asset first before uploading a photo", "warning");
+      }
+      setPhotoFile(null);
+      setPhotoUrl(null);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Upload failed", "error");
+    }
+  };
+
+  return (
+    <div className="py-6 space-y-6">
+      <h1 className="text-2xl font-bold text-gray-900">Asset Management</h1>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div>
+          <h2 className="mb-4 text-lg font-semibold text-gray-900">Create New Asset</h2>
+          <CreateRecordForm
+            label="Asset"
+            endpoint="/api/v1/assets"
+            reload={reload}
+            fields={f => ({
+              typeId: f.get("typeId"),
+              attributes: JSON.parse(String(f.get("attributes") || "{}")),
+            })}
+          >
+            <label className="block">
+              Asset type <select name="typeId" required>
+                {assetTypes.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            </label>
+            <label className="block">
+              Attributes (JSON) <textarea name="attributes" defaultValue="{}" />
+            </label>
+          </CreateRecordForm>
+        </div>
+
+        <div>
+          <h2 className="mb-4 text-lg font-semibold text-gray-900">Upload Asset Photo</h2>
+          <div className="rounded-lg border border-gray-200 p-4 space-y-4">
+            <Input
+              id="asset-photo"
+              label="Photo file"
+              type="file"
+              accept="image/*"
+              onChange={handlePhotoChange}
+            />
+            {photoUrl && (
+              <div className="space-y-2">
+                <img
+                  src={photoUrl}
+                  alt="preview"
+                  className="max-w-full max-h-48 rounded"
+                />
+                <div className="flex gap-2">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={handlePhotoUpload}
+                  >
+                    Upload
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      URL.revokeObjectURL(photoUrl);
+                      setPhotoUrl(null);
+                      setPhotoFile(null);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
+            <p className="text-xs text-gray-500">
+              Select a photo then click Upload. If no asset exists yet, create one first.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <h2 className="mb-4 text-lg font-semibold text-gray-900">Asset List</h2>
+        {assets.length === 0 ? (
+          <EmptyState title="No assets" description="Add your first asset." />
+        ) : (
+          <div className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
+            <ul>
+              {assets.map(r => (
+                <li
+                  key={r.id}
+                  className="flex items-center justify-between gap-4 py-2"
+                >
+                  <span>{r.name} ({r.status})</span>
+                  {r.photoUrl && (
+                    <img
+                      src={r.photoUrl}
+                      alt={r.name}
+                      className="max-w-xs max-h-24 rounded"
+                    />
+                  )}
+                  <button
+                    className="text-xs text-red-500 underline"
+                    onClick={() => {
+                      if (window.confirm("Delete " + r.name + "?")) void remove(r.id);
+                    }}
+                  >
+                    Delete
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

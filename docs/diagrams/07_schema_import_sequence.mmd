@@ -1,0 +1,46 @@
+sequenceDiagram
+autonumber
+actor A as Admin
+participant G as Schema Generator (UI and API)
+participant V as SchemaImportPage
+participant VM as SchemaImportViewModel
+participant R as SchemaImportRouter
+participant S as SchemaImportService
+participant GW as SchemaGeneratorGateway
+participant MAP as JsonSchemaMapper
+participant REG as AssetTypeRegistry
+participant TR as AssetTypeRepository
+Note over A,G: Design phase in the generator
+A->>G: generate schema for a property name
+G-->>A: proposal pending approval
+A->>G: revise, then approve
+G-->>A: approved schema stored
+Note over A,TR: Import phase in the main system
+A->>V: open Import asset type
+V->>VM: loadApproved()
+VM->>R: GET /schema-sources
+R->>S: listApproved()
+S->>GW: listApproved()
+GW->>G: GET /api/v1/schemas
+G-->>GW: approved schemas
+GW-->>V: list shown
+A->>V: select a schema
+V->>VM: previewMapping()
+VM->>R: GET /schema-sources/id/preview
+R->>S: preview(id)
+S->>GW: exportSchema(id)
+GW->>G: GET /api/v1/schemas/id/export
+G-->>GW: JSON schema
+S->>MAP: toDraft(jsonSchema)
+MAP-->>S: AssetTypeDraft
+S-->>V: draft with attributes
+A->>V: set searchable, tags, services, bookable
+A->>V: confirm import
+V->>VM: confirmImport()
+VM->>R: POST /asset-types/import
+R->>S: importType(draft, admin)
+S->>REG: register(draft)
+REG->>TR: save(AssetType, source id and version)
+TR-->>REG: saved
+REG-->>S: AssetType
+S-->>V: asset type available for new assets

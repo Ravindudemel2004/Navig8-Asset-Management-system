@@ -1,0 +1,346 @@
+import { http, HttpResponse } from "msw";
+
+const createdAt = "2026-01-01T00:00:00Z";
+
+interface AssetType {
+  id: string;
+  name: string;
+  version: number;
+  bookable: boolean;
+  createdAt: string;
+  updatedAt: string;
+  attributes: { key: string; label: string; type: string; required: boolean }[];
+}
+
+interface Asset {
+  id: string;
+  name: string;
+  typeId: string;
+  locationId: string | null;
+  status: string;
+  attributes: Record<string, unknown>;
+  tags: string[];
+  bookable: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface Location {
+  id: string;
+  name: string;
+  building?: string;
+  floor?: string;
+}
+
+interface Tag {
+  id: string;
+  name: string;
+}
+
+interface Schema {
+  id: string;
+  title: string;
+  approvedAt: string;
+}
+
+interface Booking {
+  id: string;
+  assetId: string;
+  assetName: string;
+  userId: string;
+  userName: string;
+  start: string;
+  end: string;
+  status: string;
+  purpose: string;
+  createdAt: string;
+}
+
+interface User {
+  id: string;
+  email: string;
+  name: string;
+  roles: string[];
+}
+
+const types: AssetType[] = [
+  { id: "lab", name: "Laboratory", version: 1, bookable: true, createdAt, updatedAt: createdAt, attributes: [{ key: "capacity", label: "Capacity", type: "number", required: true }] },
+  { id: "hall", name: "Lecture hall", version: 1, bookable: true, createdAt, updatedAt: createdAt, attributes: [{ key: "seats", label: "Seats", type: "number", required: true }] },
+];
+
+const assets: Asset[] = [
+  { id: "lab-02", name: "Electronics Lab 02", typeId: "lab", locationId: "loc-1", status: "available", attributes: { capacity: 30 }, tags: [], bookable: true, createdAt, updatedAt: createdAt },
+  { id: "hall-a", name: "Engineering Lecture Hall A", typeId: "hall", locationId: "loc-1", status: "available", attributes: { seats: 100 }, tags: [], bookable: true, createdAt, updatedAt: createdAt },
+];
+
+const locations: Location[] = [{ id: "loc-1", name: "Engineering Building", building: "Eng", floor: "1" }];
+const tags: Tag[] = [{ id: "tag-1", name: "Computer" }];
+const schemas: Schema[] = [{ id: "schema-microscope", title: "Microscope", approvedAt: "2026-01-10T00:00:00Z" }];
+const bookings: Booking[] = [
+  { id: "bk-1", assetId: "hall-a", assetName: "Engineering Lecture Hall A", userId: "preview-student", userName: "Student", start: "2026-02-01T10:00:00Z", end: "2026-02-01T11:00:00Z", status: "PENDING", purpose: "Lecture", createdAt: "2026-01-15T00:00:00Z" },
+];
+
+const admin: User = { id: "preview-admin", email: "admin@efac.test", name: "Admin", roles: ["admin"] };
+const student: User = { id: "preview-student", email: "student@efac.test", name: "Student", roles: ["student"] };
+
+const tokenKey = "token";
+
+function token() {
+  return typeof localStorage === "undefined" ? null : localStorage.getItem(tokenKey);
+}
+
+function signedIn(request: Request) {
+  const current = token();
+  return !!current && request.headers.get("Authorization") === `Bearer ${current}`;
+}
+
+function currentUser() {
+  return token() === "admin-token" ? admin : token() === "student-token" ? student : null;
+}
+
+function isAdmin(request: Request) {
+  return signedIn(request) && currentUser()?.roles.includes("admin") === true;
+}
+
+function unauthorized() {
+  return HttpResponse.json({ error: { code: "unauthorized", message: "Invalid login or session." } }, { status: 401 });
+}
+
+function forbidden() {
+  return HttpResponse.json({ error: { code: "forbidden", message: "Requires admin role" } }, { status: 403 });
+}
+
+export const handlers = [
+  http.post("/api/v1/auth/register", async ({ request }) => {
+    const data = await request.json() as { email?: string; password?: string };
+    if (!data?.email || !data?.password) {
+      return HttpResponse.json({ error: { code: "validation", message: "Email and password required" } }, { status: 422 });
+    }
+    if (data.password.length < 8) {
+      return HttpResponse.json({ error: { code: "validation", message: "Use a password of at least eight characters" } }, { status: 422 });
+    }
+    return HttpResponse.json({ id: "new-user", name: data.email.split("@")[0], email: data.email, roles: ["student"] }, { status: 201 });
+  }),
+
+  http.post("/api/v1/auth/login", async ({ request }) => {
+    const data = await request.json() as { email?: string; password?: string };
+    let session: string | null = null;
+    let user = null;
+    if (data?.email === "admin" && data?.password === "adminpass") {
+      session = "admin-token";
+      user = admin;
+    } else if (data?.email === "student@efac.test" && data?.password === "studentpass") {
+      session = "student-token";
+      user = student;
+    }
+    if (!session || !user) return unauthorized();
+    localStorage.setItem(tokenKey, session);
+    return HttpResponse.json({ token: session, user });
+  }),
+
+  http.get("/api/v1/auth/me", ({ request }) => {
+    const user = signedIn(request) ? currentUser() : null;
+    return user ? HttpResponse.json(user) : unauthorized();
+  }),
+
+  http.get("/api/v1/dashboard", ({ request }) => isAdmin(request)
+    ? HttpResponse.json({ assets: assets.length, pending: bookings.filter((b) => b.status === "PENDING").length, users: 2 })
+    : signedIn(request) ? forbidden() : unauthorized()),
+
+  http.get("/api/v1/users", ({ request }) => isAdmin(request)
+    ? HttpResponse.json([admin, student])
+    : signedIn(request) ? forbidden() : unauthorized()),
+
+  http.get("/api/v1/asset-types", () => HttpResponse.json(types)),
+
+  http.get("/api/v1/asset-types/:id", ({ params }) => {
+    const type = types.find((t) => t.id === params.id);
+    return type
+      ? HttpResponse.json(type)
+      : HttpResponse.json({ error: { code: "not_found", message: "Asset type not found" } }, { status: 404 });
+  }),
+
+  http.post("/api/v1/asset-types", async ({ request }) => {
+    if (!isAdmin(request)) return forbidden();
+    const data = await request.json() as { name?: string; bookable?: boolean; attributes?: unknown[] };
+    const created = { id: `type-${Date.now()}`, name: data.name ?? "Untitled", version: 1, bookable: data.bookable ?? true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), attributes: (data.attributes ?? []) as { key: string; label: string; type: string; required: boolean }[] };
+    types.push(created as typeof types[number]);
+    return HttpResponse.json(created, { status: 201 });
+  }),
+
+  http.patch("/api/v1/asset-types/:id", async ({ request, params }) => {
+    if (!isAdmin(request)) return forbidden();
+    const index = types.findIndex((t) => t.id === params.id);
+    if (index === -1) return HttpResponse.json({ error: { code: "not_found", message: "Asset type not found" } }, { status: 404 });
+    const data = await request.json() as Record<string, unknown>;
+    types[index] = { ...types[index], ...data, version: types[index].version + 1, updatedAt: new Date().toISOString() };
+    return HttpResponse.json(types[index]);
+  }),
+
+  http.get("/api/v1/assets", ({ request }) => {
+    const params = new URL(request.url).searchParams;
+    const query = (params.get("query") ?? "").toLowerCase();
+    const typeId = params.get("typeId") ?? "";
+    const locationId = params.get("locationId") ?? "";
+    const status = params.get("status") ?? "";
+    const tagFilter = params.getAll("tags");
+    const page = Math.max(1, Number(params.get("page")) || 1);
+    const pageSize = Math.max(1, Math.min(200, Number(params.get("pageSize")) || 50));
+    const matched = assets.filter((a) =>
+      a.name.toLowerCase().includes(query) &&
+      (!typeId || a.typeId === typeId) &&
+      (!locationId || a.locationId === locationId) &&
+      (!status || a.status === status) &&
+      tagFilter.every((t) => a.tags.includes(t)),
+    );
+    return HttpResponse.json({
+      assets: matched.slice((page - 1) * pageSize, page * pageSize),
+      meta: { total: matched.length, page, pageSize, totalPages: Math.ceil(matched.length / pageSize) },
+    });
+  }),
+
+  http.get("/api/v1/assets/:id", ({ params }) => {
+    const asset = assets.find((a) => a.id === params.id);
+    if (!asset) return HttpResponse.json({ error: { code: "not_found", message: "Asset not found" } }, { status: 404 });
+    const type = types.find((t) => t.id === asset.typeId);
+    return HttpResponse.json({ ...asset, bookable: type?.bookable ?? true });
+  }),
+
+  http.post("/api/v1/assets", async ({ request }) => {
+    if (!isAdmin(request)) return forbidden();
+    const data = await request.json() as Record<string, unknown>;
+    const now = new Date().toISOString();
+    const created = { id: `asset-${Date.now()}`, name: String(data.name ?? "Untitled"), typeId: String(data.typeId ?? ""), locationId: (data.locationId as string | null) ?? null, status: (data.status as string) ?? "available", attributes: (data.attributes as Record<string, unknown>) ?? {}, tags: (data.tags as string[]) ?? [], bookable: true, createdAt: now, updatedAt: now };
+    assets.push(created as typeof assets[number]);
+    return HttpResponse.json(created, { status: 201 });
+  }),
+
+  http.patch("/api/v1/assets/:id", async ({ request, params }) => {
+    if (!isAdmin(request)) return forbidden();
+    const index = assets.findIndex((a) => a.id === params.id);
+    if (index === -1) return HttpResponse.json({ error: { code: "not_found", message: "Asset not found" } }, { status: 404 });
+    const data = await request.json() as Record<string, unknown>;
+    assets[index] = { ...assets[index], ...data, updatedAt: new Date().toISOString() } as typeof assets[number];
+    return HttpResponse.json(assets[index]);
+  }),
+
+  http.delete("/api/v1/assets/:id", ({ request, params }) => {
+    if (!isAdmin(request)) return forbidden();
+    const index = assets.findIndex((a) => a.id === params.id);
+    if (index === -1) return HttpResponse.json({ error: { code: "not_found", message: "Asset not found" } }, { status: 404 });
+    assets.splice(index, 1);
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.get("/api/v1/locations", () => HttpResponse.json(locations)),
+
+  http.post("/api/v1/locations", async ({ request }) => {
+    if (!isAdmin(request)) return forbidden();
+    const data = await request.json() as Record<string, string>;
+    const created = { id: `loc-${Date.now()}`, name: data.name, building: data.building, floor: data.floor };
+    locations.push(created as typeof locations[number]);
+    return HttpResponse.json(created, { status: 201 });
+  }),
+
+  http.get("/api/v1/tags", () => HttpResponse.json(tags)),
+
+  http.post("/api/v1/tags", async ({ request }) => {
+    if (!isAdmin(request)) return forbidden();
+    const data = await request.json() as { name: string };
+    const created = { id: `tag-${Date.now()}`, name: data.name };
+    tags.push(created);
+    return HttpResponse.json(created, { status: 201 });
+  }),
+
+  http.get("/api/v1/schema-import/schemas", ({ request }) => isAdmin(request)
+    ? HttpResponse.json(schemas)
+    : signedIn(request) ? forbidden() : unauthorized()),
+
+  http.get("/api/v1/schema-import/:key/preview", ({ request, params }) => {
+    if (!isAdmin(request)) return forbidden();
+    const schema = schemas.find((s) => s.id === params.key);
+    if (!schema) return HttpResponse.json({ error: { code: "not_found", message: "Schema not found" } }, { status: 404 });
+    return HttpResponse.json({
+      schemaId: params.key,
+      draft: { name: schema.title, attributes: [{ key: "magnification", label: "Magnification", type: "number", required: true }] },
+      warnings: [],
+    });
+  }),
+
+  http.post("/api/v1/schema-import/:key/import", ({ request, params }) => {
+    if (!isAdmin(request)) return forbidden();
+    const existing = types.find((t) => t.id === params.key);
+    if (existing) return HttpResponse.json({ assetTypeId: existing.id });
+    const schema = schemas.find((s) => s.id === params.key);
+    const created = { id: String(params.key), name: schema?.title ?? String(params.key), version: 1, bookable: true, createdAt, updatedAt: createdAt, attributes: [{ key: "magnification", label: "Magnification", type: "number", required: true }] };
+    types.push(created);
+    return HttpResponse.json({ assetTypeId: created.id });
+  }),
+
+  http.post("/api/v1/bookings", async ({ request }) => {
+    if (!signedIn(request)) return unauthorized();
+    const data = await request.json() as { assetId: string; start: string; end: string; purpose?: string };
+    const booking = { id: `bk-${Date.now()}`, assetId: data.assetId, assetName: assets.find((a) => a.id === data.assetId)?.name ?? data.assetId, userId: student.id, userName: student.name, start: data.start, end: data.end, status: "PENDING", purpose: data.purpose ?? "", createdAt: new Date().toISOString() };
+    bookings.push(booking);
+    return HttpResponse.json(booking, { status: 201 });
+  }),
+
+  http.get("/api/v1/bookings/mine", ({ request }) => signedIn(request)
+    ? HttpResponse.json(bookings.filter((b) => b.userId === student.id))
+    : unauthorized()),
+
+  http.get("/api/v1/bookings", ({ request }) => isAdmin(request)
+    ? HttpResponse.json(bookings)
+    : signedIn(request) ? forbidden() : unauthorized()),
+
+  http.post("/api/v1/bookings/:id/decision", async ({ request, params }) => {
+    if (!isAdmin(request)) return forbidden();
+    const data = await request.json() as { decision: string; proposedStart?: string; proposedEnd?: string };
+    const index = bookings.findIndex((b) => b.id === params.id);
+    if (index === -1) return HttpResponse.json({ error: { code: "not_found", message: "Booking not found" } }, { status: 404 });
+    const statusMap: Record<string, string> = { APPROVE: "APPROVED", REJECT: "REJECTED", NEGOTIATE: "NEGOTIATING" };
+    bookings[index] = {
+      ...bookings[index],
+      status: statusMap[data.decision] ?? bookings[index].status,
+      ...(data.proposedStart ? { start: data.proposedStart } : {}),
+      ...(data.proposedEnd ? { end: data.proposedEnd } : {}),
+    };
+    return HttpResponse.json(bookings[index]);
+  }),
+
+  http.post("/api/v1/bookings/:id/cancel", ({ request, params }) => {
+    if (!signedIn(request)) return unauthorized();
+    const index = bookings.findIndex((b) => b.id === params.id);
+    if (index === -1) return HttpResponse.json({ error: { code: "not_found", message: "Booking not found" } }, { status: 404 });
+    if (bookings[index].userId !== student.id) return forbidden();
+    if (!["PENDING", "NEGOTIATING", "APPROVED"].includes(bookings[index].status)) {
+      return HttpResponse.json({ error: { code: "conflict", message: "Booking is already closed" } }, { status: 409 });
+    }
+    bookings[index] = { ...bookings[index], status: "CANCELLED" };
+    return HttpResponse.json(bookings[index]);
+  }),
+
+  http.get("/api/v1/reports/:kind", ({ request, params }) => {
+    if (!isAdmin(request)) return forbidden();
+    if (params.kind === "utilization") {
+      return HttpResponse.json({ type: "utilization", rows: assets.map((a) => ({ asset: a.name, approvedBookings: bookings.filter((b) => b.assetId === a.id && b.status === "APPROVED").length })) });
+    }
+    if (params.kind === "maintenance") {
+      return HttpResponse.json({ type: "maintenance", rows: assets.filter((a) => a.status === "maintenance").map((a) => ({ asset: a.name, status: a.status })) });
+    }
+    return HttpResponse.json({ type: "availability", rows: assets.map((a) => ({ asset: a.name, status: a.status })) });
+  }),
+
+  http.get("/api/v1/external", () => HttpResponse.json([
+    { system: "gym", url: "https://gym.example.edu" },
+    { system: "auditorium", url: "https://auditorium.example.edu" },
+    { system: "library", url: "https://library.example.edu" },
+  ])),
+
+  http.all("/api/v1/*", () =>
+    HttpResponse.json(
+      { error: { code: "fixture_unavailable", message: "This workflow requires the live API." } },
+      { status: 501 },
+    ),
+  ),
+];

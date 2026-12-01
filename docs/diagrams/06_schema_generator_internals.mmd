@@ -1,0 +1,75 @@
+classDiagram
+direction TB
+namespace GeneratorApi {
+  class AuthRouter {
+    +POST auth_token
+    +GET auth_me
+  }
+  class GenerateRouter {
+    +POST generate
+  }
+  class ProposalRouter {
+    +GET proposals
+    +PUT proposals_id
+    +POST revise
+    +POST approve
+    +POST reject
+  }
+  class SchemaRouter {
+    +GET schemas
+    +GET schemas_id_export
+    +GET dashboard_stats
+  }
+  class McpServer {
+    +generate_property_schema
+    +revise_property_schema
+    +get_approved_schema
+    +export_schema_json
+  }
+}
+namespace GeneratorServices {
+  class SchemaGenerationService {
+    +generate(propertyName)
+    +revise(id, instructions)
+  }
+  class ProposalService {
+    +list()
+    +update(id, fields)
+  }
+  class ApprovalService {
+    +approve(id, user)
+    +reject(id, user)
+  }
+}
+namespace GeneratorProviders {
+  class AIProvider {
+    <<interface>>
+    +complete(prompt)
+  }
+  class AIProviderFactory
+  class OpenRouterProvider
+}
+namespace GeneratorSecurity {
+  class PermissionPolicy {
+    <<User, Approver, Admin>>
+  }
+}
+namespace GeneratorData {
+  class ProposalCollection
+  class ApprovedSchemaCollection
+}
+GenerateRouter ..> SchemaGenerationService
+ProposalRouter ..> SchemaGenerationService
+ProposalRouter ..> ProposalService
+ProposalRouter ..> ApprovalService
+SchemaRouter ..> ProposalService
+McpServer ..> SchemaGenerationService
+McpServer ..> SchemaRouter
+SchemaGenerationService ..> AIProviderFactory
+AIProviderFactory ..> AIProvider
+OpenRouterProvider ..|> AIProvider
+ProposalService ..> ProposalCollection
+ApprovalService ..> ProposalCollection
+ApprovalService ..> ApprovedSchemaCollection
+ProposalRouter ..> PermissionPolicy
+AuthRouter ..> PermissionPolicy

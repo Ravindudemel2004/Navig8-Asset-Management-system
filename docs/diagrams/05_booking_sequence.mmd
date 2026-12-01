@@ -1,0 +1,27 @@
+sequenceDiagram
+autonumber
+actor U as User
+participant V as BookingFormPage
+participant VM as BookingViewModel
+participant R as BookingRouter
+participant S as BookingService
+participant AR as AssetRepository
+participant BR as BookingRepository
+actor A as Admin
+U->>V: pick asset and time slot
+V->>VM: onSubmit()
+VM->>VM: validate()
+VM->>R: POST /bookings
+R->>S: request(dto, user)
+S->>AR: get(assetId)
+AR-->>S: Asset
+S->>BR: findOverlapping(assetId, slot)
+BR-->>S: none
+S->>BR: save(Booking status=PENDING)
+S-->>R: BookingDto
+R-->>VM: 201 Created
+VM-->>V: state: submitted
+A->>R: PATCH /bookings/id/decision
+R->>S: decide(id, approve or negotiate)
+S->>BR: update(status)
+S-->>U: notification of decision

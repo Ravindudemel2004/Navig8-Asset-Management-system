@@ -1,0 +1,74 @@
+[project]
+name = "navig8-efac-backend"
+version = "1.0.0"
+description = "Navig8 EFac main backend (FastAPI, SQLAlchemy, Pydantic)"
+readme = {text = "Navig8 faculty asset catalogue and booking API", content-type = "text/plain"}
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "sqlalchemy>=2.0.30",
+    "psycopg[binary]>=3.1",
+    "pydantic>=2.8.0",
+    "pydantic-settings>=2.3.0",
+    "PyJWT>=2.8",
+    "passlib[argon2]>=1.7.4",
+    "python-multipart>=0.0.9",
+    "python-dotenv>=1.0.0",
+    "httpx>=0.27.0",
+    "alembic>=1.13.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.2.0",
+    "aiosqlite>=0.20",
+    "pytest-asyncio>=0.23.0",
+    "httpx>=0.27.0",
+    "ruff>=0.4.0",
+    "black>=24.0.0",
+    "mypy>=1.10.0",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "C4", "PTH", "T20"]
+ignore = ["E501", "B008"]
+fixable = ["I", "W"]
+unfixable = ["E"]
+
+[tool.ruff.lint.isort]
+split-on-trailing-comma = false
+
+[tool.ruff.format]
+quote-style = "single"
+skip-magic-trailing-comma = true
+
+[tool.black]
+line-length = 100
+target-version = ["py311"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_return_any = true
+warn_unused_ignores = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+no_implicit_optional = true
+ignore_missing_imports = false
+follow_imports = "silent"
+namespace_packages = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+python_files = "test_*.py"
+python_classes = "Test*"
+python_functions = "test_*"
+addopts = "-v --tb=short"

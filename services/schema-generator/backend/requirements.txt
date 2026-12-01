@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+motor
+pymongo
+python-dotenv
+pydantic
+pydantic-settings
+litellm
+httpx
+python-multipart
+mcp[cli]>=2.3,<3
+python-jose[cryptography]
+passlib[bcrypt]

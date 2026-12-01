@@ -1,0 +1,123 @@
+import asyncio
+from collections.abc import AsyncIterator, Iterator
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import event
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+from app.core.deps import get_session_dependency
+from app.core.security import create_access_token
+from app.infrastructure.db.models import Base
+from app.main import create_app
+
+
+@pytest.fixture()
+def platform() -> Iterator[TestClient]:
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+
+    @event.listens_for(engine.sync_engine, "connect")
+    def enable_constraints(connection: Any, _record: Any) -> None:
+        connection.execute("PRAGMA foreign_keys=ON")
+
+    async def prepare() -> None:
+        async with engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def database() -> AsyncIterator[AsyncSession]:
+        async with factory() as session:
+            yield session
+
+    asyncio.run(prepare())
+    app = create_app()
+    app.dependency_overrides[get_session_dependency] = database
+    with TestClient(app) as client:
+        yield client
+    asyncio.run(engine.dispose())
+
+
+def test_catalogue_booking_lifecycle(platform: TestClient) -> None:
+    api = "/api/v1"
+    account = {"email": "student@example.edu", "password": "example-password"}
+    assert platform.post(api + "/auth/register", json=account).status_code == 201
+    assert platform.post(api + "/auth/register", json=account).status_code == 409
+    login = platform.post(api + "/auth/login", json=account).json()
+    student = {"Authorization": "Bearer " + login["token"]}
+    admin = {"Authorization": "Bearer " + create_access_token("admin", roles=["admin"])}
+    assert platform.get(api + "/auth/me", headers=student).json()["email"] == account["email"]
+    assert platform.get(api + "/users", headers=student).status_code == 403
+    assert platform.get(api + "/users", headers={"Authorization": "Bearer bad"}).status_code == 401
+    kind = platform.post(
+        api + "/asset-types",
+        headers=admin,
+        json={
+            "name": "Lecture hall",
+            "attributes": [{"key": "seats", "label": "Seats", "type": "integer", "required": True}],
+        },
+    ).json()
+    asset: dict[str, Any] = {"name": "Hall A", "typeId": kind["id"]}
+    assert platform.post(api + "/assets", headers=admin, json=asset).status_code == 422
+    asset["attributes"] = {"seats": 100}
+    created = platform.post(api + "/assets", headers=admin, json=asset)
+    assert created.status_code == 201, created.text
+    key = created.json()["id"]
+    assert platform.get(api + "/assets", params={"query": "hall"}).json()["meta"]["total"] == 1
+    start = datetime.now(UTC) + timedelta(days=1)
+    slot = {
+        "assetId": key,
+        "start": start.isoformat(),
+        "end": (start + timedelta(hours=1)).isoformat(),
+    }
+    booking = platform.post(api + "/bookings", headers=student, json=slot)
+    assert booking.status_code == 201, booking.text
+    path = api + "/bookings/" + booking.json()["id"]
+    assert platform.post(api + "/bookings", headers=student, json=slot).status_code == 409
+    assert (
+        platform.post(path + "/decision", headers=student, json={"decision": "APPROVE"}).status_code
+        == 403
+    )
+    assert (
+        platform.post(path + "/decision", headers=admin, json={"decision": "APPROVE"}).json()[
+            "status"
+        ]
+        == "APPROVED"
+    )
+    assert platform.get(api + "/bookings/mine", headers=student).json()[0]["assetName"] == "Hall A"
+    assert (
+        platform.get(api + "/reports/utilization", headers=admin).json()["rows"][0][
+            "approvedBookings"
+        ]
+        == 1
+    )
+    assert platform.delete(api + "/assets/" + key, headers=admin).status_code == 409
+    assert platform.post(path + "/cancel", headers=student).json()["status"] == "CANCELLED"
+    assert platform.post(api + "/bookings", headers=student, json=slot).status_code == 201
+
+
+def test_schema_import_validates_assets(
+    platform: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.infrastructure.gateways.http_schema_generator_gateway import HttpSchemaGeneratorGateway
+
+    async def export(self: HttpSchemaGeneratorGateway, key: str) -> dict[str, Any]:
+        return {
+            "title": "Microscope",
+            "properties": {"magnification": {"type": "integer"}},
+            "required": ["magnification"],
+        }
+
+    monkeypatch.setattr(HttpSchemaGeneratorGateway, "export_schema", export)
+    admin = {"Authorization": "Bearer " + create_access_token("admin", roles=["admin"])}
+    path = "/api/v1/schema-import/test-schema"
+    preview = platform.get(path + "/preview", headers=admin)
+    assert preview.json()["draft"]["attributes"][0]["required"]
+    response = platform.post(path + "/import", headers=admin, json={})
+    assert response.status_code == 200, response.text
+    assert platform.post(path + "/import", headers=admin, json={}).json() == response.json()
+    assert len(platform.get("/api/v1/asset-types").json()) == 1
+    asset = {"name": "Scope", "typeId": response.json()["assetTypeId"]}
+    assert platform.post("/api/v1/assets", json=asset, headers=admin).status_code == 422

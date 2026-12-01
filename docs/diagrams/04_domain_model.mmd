@@ -1,0 +1,91 @@
+classDiagram
+direction LR
+class AssetType {
+  +id
+  +code
+  +name
+  +version
+  +bookable
+  +status
+  +sourceSchemaId
+  +sourceSchemaVersion
+  +jsonSchemaSnapshot
+}
+class AttributeDefinition {
+  +key
+  +label
+  +dataType
+  +required
+  +searchable
+  +unit
+  +enumValues
+}
+class ServiceOffering {
+  +id
+  +name
+  +description
+}
+class Asset {
+  +id
+  +name
+  +status
+  +attributes JSONB
+  +validate()
+}
+class Tag {
+  +id
+  +label
+}
+class Location {
+  +id
+  +name
+  +kind
+  +parentId
+}
+class Booking {
+  +id
+  +startAt
+  +endAt
+  +purpose
+  +status
+  +approve()
+  +negotiate()
+  +cancel()
+}
+class User {
+  +id
+  +email
+  +userType
+}
+class Role {
+  <<enumeration>>
+  Student
+  Lecturer
+  NonAcademic
+  Outsider
+  Admin
+}
+class MaintenanceRecord {
+  +id
+  +type
+  +dueDate
+  +doneAt
+}
+class SchemaImportLog {
+  +id
+  +sourceSchemaId
+  +importedBy
+  +importedAt
+  +mappingNotes
+}
+AssetType "1" *-- "many" AttributeDefinition : defines
+AssetType "1" *-- "many" ServiceOffering : offers
+AssetType "1" --> "0..1" SchemaImportLog : created by
+Asset "many" --> "1" AssetType : instance of
+Asset "many" o-- "many" Tag : tagged with
+Asset "many" --> "1" Location : located in
+Location "1" o-- "many" Location : contains
+Booking "many" --> "1" Asset : reserves
+Booking "many" --> "1" User : requested by
+User "many" --> "many" Role : has
+Asset "1" *-- "many" MaintenanceRecord : history

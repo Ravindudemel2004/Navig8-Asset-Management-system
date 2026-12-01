@@ -1,0 +1,93 @@
+# docker-compose.prod.yml — production overrides
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# Differences from local:
+# - No host port binding for DBs (internal only)
+# - Read-only root filesystem for services
+# - Resource limits
+# - Log rotation
+# - Restart policies
+# - Secrets via Docker secrets (not env files)
+
+services:
+  frontend:
+    image: ${IMAGE_PREFIX:?Set registry image prefix}/navig8-frontend:${IMAGE_TAG:?Set immutable image tag}
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+        reservations:
+          cpus: "0.1"
+          memory: 64M
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx
+      - /var/run
+
+  backend:
+    image: ${IMAGE_PREFIX:?Set registry image prefix}/navig8-backend:${IMAGE_TAG:?Set immutable image tag}
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+        reservations:
+          cpus: "0.25"
+          memory: 256M
+    read_only: true
+    tmpfs:
+      - /tmp
+
+  postgres:
+    ports: !reset []  # internal only
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 4G
+        reservations:
+          cpus: "0.5"
+          memory: 512M
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    read_only: false
+
+  mongo:
+    ports: !reset []  # internal only; never expose publicly
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 2G
+        reservations:
+          cpus: "0.25"
+          memory: 256M
+    volumes:
+      - mongo_data:/data/db
+
+  schema-generator-backend:
+    image: ${IMAGE_PREFIX:?Set registry image prefix}/schema-generator-backend:${IMAGE_TAG:?Set immutable image tag}
+    ports: !reset []  # internal only
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 2G
+        reservations:
+          cpus: "0.25"
+          memory: 512M
+    read_only: true
+    tmpfs:
+      - /tmp
+
+networks:
+  navig8:
+    driver: bridge
+    internal: false  # generator requires outbound provider access
+
+volumes:
+  postgres_data:
+  mongo_data:

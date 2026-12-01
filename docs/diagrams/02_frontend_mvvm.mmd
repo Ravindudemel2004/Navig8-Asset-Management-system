@@ -1,0 +1,90 @@
+classDiagram
+direction LR
+class AssetSearchPage {
+  <<View>>
+  +render()
+  +onQueryChange(text)
+  +onBookClick(assetId)
+}
+class BookingFormPage {
+  <<View>>
+  +render()
+  +onSubmit()
+}
+class SchemaImportPage {
+  <<View, admin only>>
+  +render()
+  +onSchemaSelect(id)
+  +onMappingEdit(field)
+  +onConfirmImport()
+}
+class AssetSearchViewModel {
+  <<ViewModel>>
+  +query
+  +filters
+  +results
+  +isLoading
+  +search()
+  +selectAsset(id)
+}
+class BookingViewModel {
+  <<ViewModel>>
+  +asset
+  +timeSlot
+  +errors
+  +validate()
+  +submitRequest()
+}
+class SchemaImportViewModel {
+  <<ViewModel>>
+  +approvedSchemas
+  +selectedSchema
+  +draftAssetType
+  +mappingErrors
+  +loadApproved()
+  +previewMapping()
+  +confirmImport()
+}
+class AssetApiClient {
+  <<Model>>
+  +searchAssets(query)
+  +getAssetType(id)
+}
+class BookingApiClient {
+  <<Model>>
+  +checkAvailability()
+  +createBooking(dto)
+}
+class SchemaImportApiClient {
+  <<Model>>
+  +listApprovedSchemas()
+  +previewImport(schemaId)
+  +importSchema(dto)
+}
+class AssetDto {
+  <<Model>>
+  +id
+  +name
+  +attributes
+  +tags
+}
+class AssetTypeDraftDto {
+  <<Model>>
+  +code
+  +name
+  +attributes
+  +sourceSchemaId
+}
+AssetSearchPage ..> AssetSearchViewModel : binds to
+BookingFormPage ..> BookingViewModel : binds to
+SchemaImportPage ..> SchemaImportViewModel : binds to
+AssetSearchViewModel ..> AssetSearchPage : state change notifies
+BookingViewModel ..> BookingFormPage : state change notifies
+SchemaImportViewModel ..> SchemaImportPage : state change notifies
+AssetSearchViewModel --> AssetApiClient : uses
+BookingViewModel --> BookingApiClient : uses
+SchemaImportViewModel --> SchemaImportApiClient : uses
+AssetApiClient ..> AssetDto : returns
+BookingViewModel --> AssetDto : holds
+SchemaImportApiClient ..> AssetTypeDraftDto : returns
+SchemaImportViewModel --> AssetTypeDraftDto : holds

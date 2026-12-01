@@ -1,0 +1,24 @@
+flowchart TB
+  subgraph T1["Tier 1: Presentation (client, MVVM)"]
+    direction LR
+    V["View<br/>React: public and admin portal"] --> VM["ViewModel<br/>State and commands"] --> M["Model<br/>API clients, DTOs"]
+  end
+  subgraph T2["Tier 2: Application (main server, layered)"]
+    direction LR
+    API["API layer<br/>Routers, DTOs"] --> SVC["Service layer<br/>Use cases, schema import"] --> DOM["Domain layer<br/>Entities, rules"] --> DA["Data access<br/>Repositories, gateways"]
+    XC["Cross-cutting: auth, validation, logging, error handling"]
+  end
+  subgraph T3["Tier 3: Data"]
+    direction LR
+    PG[("PostgreSQL<br/>Assets, types, bookings, users")]
+    EXT["External systems<br/>Library, gym, auditorium"]
+  end
+  subgraph SG["Property Schema Generator (separate service)"]
+    direction LR
+    SGAPI["FastAPI<br/>generate, revise, approve"] --> LLM["AI provider<br/>OpenRouter via LiteLLM"]
+    SGAPI --> MG[("MongoDB<br/>Proposals and approved schemas")]
+    MCP["MCP server<br/>/mcp tools"] --> SGAPI
+  end
+  M -- "HTTPS, REST/JSON" --> API
+  DA -- "SQL, HTTP adapters" --> T3
+  DA -- "REST: list and export approved schemas" --> SGAPI
