@@ -61,7 +61,7 @@ def test_catalogue_booking_lifecycle(platform: TestClient) -> None:
     ).json()
     asset: dict[str, Any] = {"name": "Hall A", "typeId": kind["id"]}
     assert platform.post(api + "/assets", headers=admin, json=asset).status_code == 422
-    asset["attributes"] = {"seats": 100}
+    asset["attributes"] = {"seats": 100, "location": "Engineering Building"}
     created = platform.post(api + "/assets", headers=admin, json=asset)
     assert created.status_code == 201, created.text
     key = created.json()["id"]
@@ -71,9 +71,20 @@ def test_catalogue_booking_lifecycle(platform: TestClient) -> None:
         "assetId": key,
         "start": start.isoformat(),
         "end": (start + timedelta(hours=1)).isoformat(),
+        "purpose": "Engineering tutorial",
     }
     booking = platform.post(api + "/bookings", headers=student, json=slot)
     assert booking.status_code == 201, booking.text
+    assert platform.get(api + "/bookings", headers=student).status_code == 403
+    pending = platform.get(api + "/bookings", params={"status": "PENDING"}, headers=admin)
+    assert pending.status_code == 200, pending.text
+    details = pending.json()[0]
+    assert details["id"] == booking.json()["id"]
+    assert details["requesterEmail"] == account["email"]
+    assert details["requesterRole"] == "student"
+    assert details["assetTypeName"] == "Lecture hall"
+    assert details["locationName"] == "Engineering Building"
+    assert details["purpose"] == slot["purpose"]
     path = api + "/bookings/" + booking.json()["id"]
     assert platform.post(api + "/bookings", headers=student, json=slot).status_code == 409
     assert (
@@ -86,7 +97,9 @@ def test_catalogue_booking_lifecycle(platform: TestClient) -> None:
         ]
         == "APPROVED"
     )
-    assert platform.get(api + "/bookings/mine", headers=student).json()[0]["assetName"] == "Hall A"
+    own_booking = platform.get(api + "/bookings/mine", headers=student).json()[0]
+    assert own_booking["assetName"] == "Hall A"
+    assert "requesterEmail" not in own_booking
     assert (
         platform.get(api + "/reports/utilization", headers=admin).json()["rows"][0][
             "approvedBookings"
@@ -98,6 +111,38 @@ def test_catalogue_booking_lifecycle(platform: TestClient) -> None:
     assert platform.post(api + "/bookings", headers=student, json=slot).status_code == 201
 
 
+def test_only_unused_asset_types_can_be_removed(platform: TestClient) -> None:
+    admin = {"Authorization": "Bearer " + create_access_token("admin", roles=["admin"])}
+    student = {"Authorization": "Bearer " + create_access_token("student", roles=["student"])}
+    types = "/api/v1/asset-types"
+    response = platform.post(
+        types,
+        headers=admin,
+        json={
+            "name": "Projector",
+            "attributes": [{"key": "lumens", "label": "Lumens", "type": "integer"}],
+        },
+    )
+    assert response.status_code == 201, response.text
+    type_id = response.json()["id"]
+    type_url = f"{types}/{type_id}"
+    assert platform.delete(type_url, headers=student).status_code == 403
+
+    asset = platform.post(
+        "/api/v1/assets", headers=admin, json={"name": "Projector A", "typeId": type_id}
+    )
+    assert asset.status_code == 201, asset.text
+    blocked = platform.delete(type_url, headers=admin)
+    assert blocked.status_code == 409
+    assert platform.get(type_url).json()["attributes"][0]["key"] == "lumens"
+
+    asset_url = "/api/v1/assets/" + asset.json()["id"]
+    assert platform.get(asset_url).status_code == 200
+    assert platform.delete(asset_url, headers=admin).status_code == 204
+    assert platform.delete(type_url, headers=admin).status_code == 204
+    assert platform.get(type_url).status_code == 404
+
+
 def test_schema_import_validates_assets(
     platform: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -106,8 +151,12 @@ def test_schema_import_validates_assets(
     async def export(self: HttpSchemaGeneratorGateway, key: str) -> dict[str, Any]:
         return {
             "title": "Microscope",
-            "properties": {"magnification": {"type": "integer"}},
-            "required": ["magnification"],
+            "properties": {
+                "magnification": {"type": "integer"},
+                "property_id": {"type": "string"},
+                "name": {"type": "string"},
+            },
+            "required": ["magnification", "property_id", "name"],
         }
 
     monkeypatch.setattr(HttpSchemaGeneratorGateway, "export_schema", export)
@@ -118,6 +167,22 @@ def test_schema_import_validates_assets(
     response = platform.post(path + "/import", headers=admin, json={})
     assert response.status_code == 200, response.text
     assert platform.post(path + "/import", headers=admin, json={}).json() == response.json()
-    assert len(platform.get("/api/v1/asset-types").json()) == 1
-    asset = {"name": "Scope", "typeId": response.json()["assetTypeId"]}
+    types = platform.get("/api/v1/asset-types").json()
+    assert len(types) == 1
+    assert {a["key"] for a in types[0]["attributes"] if a["managed"]} == {"property_id", "name"}
+    asset: dict[str, Any] = {"name": "Scope", "typeId": response.json()["assetTypeId"]}
     assert platform.post("/api/v1/assets", json=asset, headers=admin).status_code == 422
+    asset["attributes"] = {"magnification": 100}
+    created = platform.post("/api/v1/assets", json=asset, headers=admin)
+    assert created.status_code == 201, created.text
+    record = created.json()
+    assert record["attributes"] == {
+        "magnification": 100,
+        "property_id": record["id"],
+        "name": "Scope",
+    }
+    updated = platform.patch(
+        f"/api/v1/assets/{record['id']}", json={"name": "Scope 2"}, headers=admin
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["attributes"]["name"] == "Scope 2"

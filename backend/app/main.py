@@ -68,9 +68,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # --- Static media (asset photos) ---
     media_path = Path(settings.media_dir)
     media_path.mkdir(parents=True, exist_ok=True)
-    app.mount(
-        settings.media_url_prefix, StaticFiles(directory=str(media_path)), name="media"
-    )
+    app.mount(settings.media_url_prefix, StaticFiles(directory=str(media_path)), name="media")
 
     return app
 

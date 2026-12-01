@@ -7,14 +7,14 @@ from uuid import uuid4
 
 from sqlalchemy import select
 
-from app.api.v1.auth import Credentials
+from app.api.v1.auth import LoginCredentials
 from app.core.security import hash_password
 from app.infrastructure.db.models import UserOrm
 from app.infrastructure.db.session import get_session
 
 
 async def create_admin(email: str, password: str) -> None:
-    credentials = Credentials(email=email, password=password)
+    credentials = LoginCredentials(email=email, password=password)
     if len(password) < 8:
         raise SystemExit("Use a password of at least eight characters")
     async for db in get_session():
@@ -34,5 +34,5 @@ async def create_admin(email: str, password: str) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("email")
+    parser.add_argument("email", metavar="USERNAME_OR_EMAIL")
     asyncio.run(create_admin(parser.parse_args().email, getpass()))

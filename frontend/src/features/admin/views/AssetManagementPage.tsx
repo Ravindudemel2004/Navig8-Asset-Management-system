@@ -3,15 +3,21 @@ import { CreateRecordForm } from "./CreateRecordForm";
 import { useAssetManagementViewModel } from "../viewmodels/useAssetManagementViewModel";
 import { EmptyState } from "../../../shared/components/ui/EmptyState";
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Input } from "../../../shared/components/ui/Input";
 import { Button } from "../../../shared/components/ui/Button";
+import { Select } from "../../../shared/components/ui/Select";
+import { DynamicAttributeForm, readAttributeValues } from "../../../shared/components/DynamicAttributeForm";
 import { uploadAssetPhoto } from "../../assets/models/client";
 import { showToast } from "../../../shared/components/ui/Toast";
 
 export function AssetManagementPage() {
   const { assets, loading, error, reload, remove } = useAssetManagementViewModel();
 
-  const { assetTypes } = useAssetTypesViewModel();
+  const { assetTypes, loading: typesLoading, error: typesError } = useAssetTypesViewModel();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedType = assetTypes.find(type => type.id === searchParams.get("typeId"));
+  const attributes = selectedType?.attributes.filter(attribute => !attribute.managed) ?? [];
 
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
@@ -53,24 +59,34 @@ export function AssetManagementPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div>
           <h2 className="mb-4 text-lg font-semibold text-gray-900">Create New Asset</h2>
-          <CreateRecordForm
+          {typesError ? (
+            <p role="alert">{typesError}</p>
+          ) : typesLoading ? (
+            <p>Loading asset types…</p>
+          ) : assetTypes.length === 0 ? (
+            <EmptyState title="No asset types" description="Import a schema or create an asset type first." />
+          ) : <CreateRecordForm
             label="Asset"
             endpoint="/api/v1/assets"
             reload={reload}
             fields={f => ({
               typeId: f.get("typeId"),
-              attributes: JSON.parse(String(f.get("attributes") || "{}")),
+              attributes: readAttributeValues(f, attributes),
             })}
           >
-            <label className="block">
-              Asset type <select name="typeId" required>
-                {assetTypes.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-              </select>
-            </label>
-            <label className="block">
-              Attributes (JSON) <textarea name="attributes" defaultValue="{}" />
-            </label>
-          </CreateRecordForm>
+            <Select
+              id="asset-type"
+              label="Asset type"
+              name="typeId"
+              value={selectedType?.id ?? ""}
+              onChange={event => setSearchParams({ typeId: event.target.value }, { replace: true })}
+              required
+            >
+              <option value="">Select an asset type</option>
+              {assetTypes.map(type => <option key={type.id} value={type.id}>{type.name}</option>)}
+            </Select>
+            <DynamicAttributeForm key={selectedType?.id} attributes={attributes} />
+          </CreateRecordForm>}
         </div>
 
         <div>

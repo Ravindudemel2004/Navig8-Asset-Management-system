@@ -1,9 +1,11 @@
 import { useState, useEffect, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import { getApprovedSchemas, previewSchemaImport, importSchema } from "../models/client";
 import type { ApprovedSchema, SchemaImportPreview } from "../models/types";
 import { showToast } from "../../../shared/components/ui/Toast";
 
 export function useSchemaImportViewModel() {
+  const navigate = useNavigate();
   const [schemas, setSchemas] = useState<ApprovedSchema[]>([]);
   const [preview, setPreview] = useState<SchemaImportPreview | null>(null);
   const [loading, setLoading] = useState(false);
@@ -37,14 +39,26 @@ export function useSchemaImportViewModel() {
 
   const runImport = async (schemaId: string) => {
     try {
-      await importSchema(schemaId, {});
+      const { assetTypeId } = await importSchema(schemaId, {});
       showToast("Schema imported", "success");
-      setPreview(null);
-      await load();
+      navigate(`/admin/asset-management?typeId=${encodeURIComponent(assetTypeId)}`);
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : "Import failed", "error");
     }
   };
 
-  return { schemas, preview, loading, error, previewSchema, runImport, reload: load };
+  const onSchemaRemoved = (id: string) => {
+    setSchemas(rows => rows.filter(schema => schema.id !== id));
+  };
+
+  return {
+    schemas,
+    preview: preview && schemas.some(schema => schema.id === preview.schemaId) ? preview : null,
+    loading,
+    error,
+    previewSchema,
+    runImport,
+    onSchemaRemoved,
+    reload: load,
+  };
 }

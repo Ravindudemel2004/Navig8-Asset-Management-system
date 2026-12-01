@@ -38,6 +38,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=builder /usr/local/lib/python3.11/site-packages /usr/local/lib/python3.11/site-packages
 COPY --from=builder /app /app
 
+RUN install -d -o appuser -g appuser /app/media
+
 USER appuser
 
 EXPOSE 8000

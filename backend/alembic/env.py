@@ -7,8 +7,8 @@ from logging.config import fileConfig
 from sqlalchemy import engine_from_config, pool
 
 from alembic import context
-
 from app.core.config import get_settings
+
 # Import models so Base.metadata is populated for `alembic autogenerate`.
 from app.infrastructure.db.models import Base  # noqa: F401
 

@@ -2,6 +2,7 @@ import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../providers/AuthProvider";
 
 const navItems = [
+  { to: "/", label: "Home" },
   { to: "/admin/dashboard", label: "Dashboard" },
   { to: "/admin/booking-approvals", label: "Booking Approvals" },
   { to: "/admin/asset-management", label: "Asset Management" },
@@ -10,7 +11,6 @@ const navItems = [
   { to: "/admin/schema-generation", label: "Schema Generation" },
   { to: "/admin/locations", label: "Locations" },
   { to: "/reports", label: "Reports" },
-  { to: "/", label: "Discovery" },
   { to: "/admin/users", label: "Users" },
 ];
 

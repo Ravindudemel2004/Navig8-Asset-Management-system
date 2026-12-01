@@ -51,8 +51,19 @@ def test_approved_schema_export(monkeypatch):
             approved = client.post(api+"/approvals/proposals/"+proposal.json()["proposal_id"]+"/approve",headers=admin,json={})
             assert approved.status_code == 200, approved.text
             rows = client.get(api+"/schemas",headers=admin).json()
-            result = client.get(api+"/schemas/"+rows[0]["schema_id"]+"/export",headers=admin)
+            schema_path = api + "/schemas/" + rows[0]["schema_id"]
+            result = client.get(schema_path + "/export", headers=admin)
             assert result.json()["title"] == "Microscope"
+            assert client.delete(schema_path).status_code == 401
+            assert client.delete(schema_path, headers=admin).status_code == 204
+            assert client.delete(schema_path, headers=admin).status_code == 204
+            assert client.get(api + "/schemas", headers=admin).json() == []
+            assert client.get(schema_path + "/export", headers=admin).status_code == 404
+            assert client.get(api + "/proposals", headers=admin).json()[0]["status"] == "approved"
+            with MongoClient(settings.MONGODB_URI, serverSelectionTimeoutMS=3000) as connection:
+                stored = connection[name].schemas.find_one({"schema_id": rows[0]["schema_id"]})
+                assert stored["removed_by"] == "main-admin"
+                assert stored["schema_definition"]["name"] == "Microscope"
     finally:
         with MongoClient(settings.MONGODB_URI, serverSelectionTimeoutMS=3000) as connection:
             connection.drop_database(name)

@@ -35,6 +35,8 @@ async def generate_schema(
         )
         logger.info(f"Schema generated successfully: {result['proposal_id']}")
         return result
+    except TimeoutError as exc:
+        raise HTTPException(status_code=504, detail="The AI provider timed out") from exc
     except RuntimeError as exc:
         logger.error(f"AI provider failure: {exc}")
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc

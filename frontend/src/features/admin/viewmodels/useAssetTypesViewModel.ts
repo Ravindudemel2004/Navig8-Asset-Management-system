@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { get } from "../../../shared/api/httpClient";
+import { deleteAssetType, getAssetTypes } from "../../assets/models/client";
 import type { AssetType } from "../../assets/models/types";
 
 export function useAssetTypesViewModel() {
@@ -11,7 +11,7 @@ export function useAssetTypesViewModel() {
     setLoading(true);
     setError(null);
     try {
-      const data = await get<AssetType[]>("/api/v1/asset-types");
+      const data = await getAssetTypes();
       setAssetTypes(data);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to load asset types");
@@ -24,5 +24,10 @@ export function useAssetTypesViewModel() {
     void load();
   }, [load]);
 
-  return { assetTypes, loading, error, reload: load };
+  const remove = async (id: string) => {
+    await deleteAssetType(id);
+    setAssetTypes(types => types.filter(type => type.id !== id));
+  };
+
+  return { assetTypes, loading, error, reload: load, remove };
 }

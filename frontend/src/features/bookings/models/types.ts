@@ -18,6 +18,13 @@ export interface Booking {
   createdAt: string;
 }
 
+export interface AdminBooking extends Booking {
+  requesterEmail: string | null;
+  requesterRole: string | null;
+  assetTypeName: string | null;
+  locationName: string | null;
+}
+
 export interface BookingRequest {
   assetId: string;
   start: string;

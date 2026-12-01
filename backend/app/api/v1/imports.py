@@ -13,6 +13,7 @@ from app.domain.json_schema_mapper import JsonSchemaMapper
 from app.infrastructure.db.models import AssetTypeOrm, AttributeDefinitionOrm, SchemaImportLogOrm
 from app.infrastructure.gateways.http_schema_generator_gateway import (
     HttpSchemaGeneratorGateway,
+    SchemaGeneratorNotFoundError,
     SchemaGeneratorUnavailableError,
 )
 
@@ -26,7 +27,9 @@ class ImportOptions(BaseModel):
 @router.get("/schemas")
 async def approved(admin: Admin) -> list[dict[str, Any]]:
     try:
-        rows = await HttpSchemaGeneratorGateway(get_settings(), admin_id=admin.user_id).list_approved()
+        rows = await HttpSchemaGeneratorGateway(
+            get_settings(), admin_id=admin.user_id
+        ).list_approved()
     except SchemaGeneratorUnavailableError as exc:
         raise HTTPException(503, "Schema generator unavailable") from exc
     return [
@@ -35,9 +38,22 @@ async def approved(admin: Admin) -> list[dict[str, Any]]:
     ]
 
 
+@router.delete("/schemas/{key}", status_code=204)
+async def remove_approved(key: str, admin: Admin) -> None:
+    gateway = HttpSchemaGeneratorGateway(get_settings(), admin_id=admin.user_id)
+    try:
+        await gateway.remove_approved_schema(key)
+    except SchemaGeneratorUnavailableError as exc:
+        raise HTTPException(503, "Unable to remove approved schema") from exc
+
+
 async def load_draft(key: str, admin_id: str) -> tuple[AssetTypeDraft, list[str]]:
     try:
-        schema = await HttpSchemaGeneratorGateway(get_settings(), admin_id=admin_id).export_schema(key)
+        schema = await HttpSchemaGeneratorGateway(get_settings(), admin_id=admin_id).export_schema(
+            key
+        )
+    except SchemaGeneratorNotFoundError as exc:
+        raise HTTPException(404, "Approved schema not found") from exc
     except SchemaGeneratorUnavailableError as exc:
         raise HTTPException(503, "Unable to retrieve approved schema") from exc
     mapper = JsonSchemaMapper()

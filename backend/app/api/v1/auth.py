@@ -13,9 +13,16 @@ from app.infrastructure.db.models import UserOrm
 router = APIRouter(tags=["Auth"])
 
 
-class Credentials(BaseModel):
-    email: str = Field(max_length=200, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+class LoginCredentials(BaseModel):
+    # Retain the email field for existing clients while allowing admin usernames.
+    email: str = Field(
+        max_length=200, pattern=r"^(?:[A-Za-z0-9][A-Za-z0-9_.-]*|[^\s@]+@[^\s@]+\.[^\s@]+)$"
+    )
     password: str = Field(min_length=1, max_length=256)
+
+
+class Credentials(LoginCredentials):
+    email: str = Field(max_length=200, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 
 def profile(user: UserOrm) -> dict[str, Any]:
@@ -30,7 +37,7 @@ def profile(user: UserOrm) -> dict[str, Any]:
 async def authenticate(db: Database, email: str, password: str) -> tuple[str, UserOrm]:
     user = await db.scalar(select(UserOrm).where(UserOrm.email == email.strip().lower()))
     if user is None or not verify_password(password, user.password_hash):
-        raise HTTPException(401, "Invalid email or password")
+        raise HTTPException(401, "Invalid sign-in credentials")
     return create_access_token(user.user_id, roles=[user.user_type]), user
 
 
@@ -50,7 +57,7 @@ async def register(data: Credentials, db: Database) -> dict[str, Any]:
 
 
 @router.post("/auth/login")
-async def login(data: Credentials, db: Database) -> dict[str, Any]:
+async def login(data: LoginCredentials, db: Database) -> dict[str, Any]:
     token, user = await authenticate(db, data.email, data.password)
     return {"token": token, "user": profile(user)}
 

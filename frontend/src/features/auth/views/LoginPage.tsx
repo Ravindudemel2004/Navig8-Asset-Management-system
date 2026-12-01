@@ -1,7 +1,6 @@
 import { useLoginViewModel } from "../viewmodels/useLoginViewModel";
 import { Button } from "../../../shared/components/ui/Button";
 import { Input } from "../../../shared/components/ui/Input";
-import { previewEnabled } from "../../../shared/api/preview";
 
 export function LoginPage() {
   const { email, setEmail, register, setRegister, password, setPassword, isLoading, error, handleSubmit } = useLoginViewModel();
@@ -26,8 +25,8 @@ export function LoginPage() {
           <div className="space-y-4">
             <Input
               id="email"
-              label={previewEnabled && !register ? "Username" : "Email address"}
-              type={previewEnabled && !register ? "text" : "email"}
+              label={register ? "Email address" : "Username or email"}
+              type={register ? "email" : "text"}
               autoComplete={register ? "email" : "username"}
               value={email}
               onChange={(e) => setEmail(e.target.value)}

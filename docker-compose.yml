@@ -3,14 +3,12 @@
 # Services:
 #   frontend              Main React app (nginx)          :5173
 #   backend               FastAPI main system              :8000
-#   postgres              PostgreSQL 16 (main DB)          :5432
-#   mongo                 MongoDB 7 (schema generator only) :27017
+#   postgres              PostgreSQL 16 (internal)         :5432
+#   mongo                 MongoDB 7 (internal)              :27017
 #   schema-generator-backend  Property Schema Generator API :8001
 #
 # Usage:
-#   docker compose up --build
-#   docker compose logs -f backend
-#   docker compose down -v  # wipe volumes
+#   pwsh -File ./start.ps1
 
 services:
   # ============================================================
@@ -20,12 +18,17 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: navig8-frontend
     ports:
-      - "5173:80"
+      - "${NAVIG8_BIND_ADDRESS:-0.0.0.0}:${NAVIG8_FRONTEND_PORT:-5173}:80"
     depends_on:
       backend:
-        condition: service_started
+        condition: service_healthy
+        restart: true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
     networks:
       - navig8
     restart: unless-stopped
@@ -37,14 +40,21 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: navig8-backend
     ports:
-      - "8000:8000"
-    env_file: .env
+      - "${NAVIG8_BIND_ADDRESS:-0.0.0.0}:${NAVIG8_API_PORT:-8000}:8000"
+    env_file: ${NAVIG8_ENV_FILE:-.env}
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-navig8}}
       SCHEMA_GENERATOR_BASE_URL: http://schema-generator-backend:8000/api/v1
       GENERATOR_SECRET_KEY: ${GENERATOR_SECRET_KEY:?Set the internal generator signing key}
+      MEDIA_DIR: /app/media
+    volumes:
+      - media_data:/app/media
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
     depends_on:
       postgres:
         condition: service_healthy
@@ -57,10 +67,6 @@ services:
   # ============================================================
   postgres:
     image: postgres:16-alpine
-    container_name: navig8-postgres
-    ports:
-      - "5432:5432"
-    env_file: .env
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
@@ -68,7 +74,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-navig8}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -81,16 +87,13 @@ services:
   # ============================================================
   mongo:
     image: mongo:7
-    container_name: navig8-mongo
-    ports:
-      - "27017:27017"
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-mongo}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-mongo}
     volumes:
       - mongo_data:/data/db
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      test: ["CMD-SHELL", "mongosh --quiet --host mongo --username \"$$MONGO_INITDB_ROOT_USERNAME\" --password \"$$MONGO_INITDB_ROOT_PASSWORD\" --authenticationDatabase admin --eval 'db.adminCommand({ping: 1})'"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -105,20 +108,25 @@ services:
     build:
       context: ./services/schema-generator/backend
       dockerfile: Dockerfile
-    container_name: navig8-generator-backend
     ports:
-      - "8001:8000"
+      - "${NAVIG8_BIND_ADDRESS:-0.0.0.0}:${NAVIG8_GENERATOR_PORT:-8001}:8000"
     env_file:
-      - path: .env
+      - path: ${NAVIG8_ENV_FILE:-.env}
         required: true
       # Allows local generator-only settings (including AI_API_KEY) without
       # requiring secrets to be duplicated into the repository root .env.
       - path: ./services/schema-generator/backend/.env
         required: false
     environment:
-      MONGODB_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME:-mongo}:${MONGO_INITDB_ROOT_PASSWORD:-mongo}@mongo:27017
+      MONGODB_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME:-mongo}:${MONGO_INITDB_ROOT_PASSWORD:-mongo}@mongo:27017/?authSource=admin
       DB_NAME: ${MONGO_DB_NAME:-property_schemas}
       GENERATOR_SECRET_KEY: ${GENERATOR_SECRET_KEY:?Set the internal generator signing key}
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
     depends_on:
       mongo:
         condition: service_healthy
@@ -133,3 +141,4 @@ networks:
 volumes:
   postgres_data:
   mongo_data:
+  media_data:

@@ -21,49 +21,50 @@ navig8-efac/
 ├── backend/                   # FastAPI main system
 ├── frontend/                  # React + Vite (MVVM)
 ├── services/schema-generator/ # Existing Property Schema Generator (FastAPI + Mongo + React)
-├── docker-compose.yml         # Local dev: frontend, backend, postgres, mongo, generator-backend, generator-frontend
+├── start.ps1                  # Local Docker activation
+├── docker-compose.yml         # Main app, schema generator, PostgreSQL, and MongoDB
 ├── docker-compose.prod.yml    # Production overrides
 └── .github/workflows/         # CI, generator CI, deploy
 ```
 
-## Ports (local Compose)
-
-| Service | Container | Host |
-|---------|-----------|------|
-| Main Frontend | 80 | 5173 |
-| Main Backend | 8000 | 8000 |
-| PostgreSQL | 5432 | 5432 |
-| Schema Generator Backend | 8000 | 8001 |
-| MongoDB | 27017 | 27017 |
-
 ## Quick Start
 
-```bash
-# 1. Copy env template
-cp .env.example .env
+Install Docker Desktop or Docker Engine in Linux-container mode with Docker Compose 2.24.4 or later. On macOS or Linux, install PowerShell (`pwsh`) to run the same startup script as CI.
 
-# 2. Set the database credentials and separate random JWT_SECRET_KEY and GENERATOR_SECRET_KEY values in .env.
-# Set AI_API_KEY in services/schema-generator/backend/.env to enable live generation.
-# 3. Start everything
-docker compose up --build
+From the repository root after cloning or pulling:
 
-# 4. Open
-# - Main frontend:     http://localhost:5173
-# - Main backend API:  http://localhost:8000/docs
-# - Generator API:     http://localhost:8001/docs
+```powershell
+# Windows
+powershell -NoProfile -ExecutionPolicy Bypass -File .\start.ps1
+
+# macOS or Linux
+pwsh -File ./start.ps1
 ```
 
-Use Docker Compose 2.24.4 or later. The generator reads `AI_API_KEY`, `AI_PROVIDER`, and `AI_MODEL` from its optional `services/schema-generator/backend/.env` at container startup. For an OpenRouter setup that uses only the root `.env`, set `OPENROUTER_API_KEY` there. The main UI uses the live backend through its `/api` proxy.
+The script creates an ignored `.env.docker` with random local credentials and signing keys. Docker builds the apps, initializes PostgreSQL and MongoDB in named volumes, applies the PostgreSQL Alembic migrations, and creates the MongoDB collections and indexes in `property_schemas`. The script waits for all services to become healthy.
 
-Students can register from the main sign-in screen. Create the first administrator from a terminal. The command prompts for a password.
+| Service | Default local address |
+|---|---|
+| Main app | `http://localhost:5173` |
+| Main API docs | `http://localhost:8000/docs` |
+| Generator API docs | `http://localhost:8001/docs` |
+| PostgreSQL and MongoDB | Internal to the Docker network |
+
+Rerun the script after pulling updates. Keep `.env.docker` with its volumes because changing database credentials in the file does not change existing database users. The Docker databases are separate from any databases already running directly on your computer. If a host port is occupied, change `NAVIG8_FRONTEND_PORT`, `NAVIG8_API_PORT`, or `NAVIG8_GENERATOR_PORT` in `.env.docker` and rerun the script. For an existing Compose installation that used `.env`, continue using that file and its original database credentials with `docker compose up --build --wait`.
+
+Students can register on the sign-in screen. Create the first administrator with the following command. It prompts for a password.
 
 ```bash
-docker compose exec backend python -m app.manage admin@example.edu
+docker compose --env-file .env.docker exec backend python -m app.manage admin@example.edu
 ```
+
+You can also pass `-AdminEmail admin@example.edu` to `start.ps1` to run that command after startup. To stop the stack while retaining data, run `docker compose --env-file .env.docker down`.
+
+For live schema generation, set `OPENROUTER_API_KEY` in `.env.docker` and rerun the script. You can also configure `AI_API_KEY`, `AI_PROVIDER`, and `AI_MODEL` in the optional `services/schema-generator/backend/.env`.
 
 Sign in as the administrator, open **Admin**, create an asset type, then add an asset under **Asset Management**. Students can find the asset, open its details and request a time slot. Administrators review requests under **Booking Approvals**. Pending, negotiating and approved requests reserve the interval until cancellation or rejection.
 
-Sign in with the main system administrator account to generate, approve, reject, and import schemas under **Admin → Schema Generation**. **Admin → Schema Import** also supports previewing approved schemas. Compose passes `GENERATOR_SECRET_KEY` to both backends for internal requests. Generate it with `python -c "import secrets; print(secrets.token_hex(32))"`. Existing generator account variables can be removed from your local environment files.
+Sign in with the main system administrator account to generate, approve, reject, and import schemas under **Admin → Schema Generation**. **Admin → Schema Import** supports previewing approved schemas.
 
 Configure `VITE_GYM_URL`, `VITE_AUDITORIUM_URL` and `VITE_LIBRARY_URL` in the main backend environment to enable the corresponding campus portals.
 
@@ -87,6 +88,8 @@ Set `DATABASE_URL` in the root `.env` to `postgresql+psycopg://USER:PASSWORD@HOS
 When using an existing database with Docker Compose, start the stack with `docker compose -f docker-compose.yml -f docker-compose.external-db.yml up --build`. This keeps the bundled PostgreSQL service out of the stack. Compose runs migrations when the backend starts.
 
 For a backend running directly on your machine, apply the migrations from the `backend` directory with `python -m alembic upgrade head`. The migrations and the application use the same connection settings.
+
+From `backend`, run `python -m app.serve` to start the local API on port 8000. This launcher selects a Psycopg-compatible event loop on Windows.
 
 ### Backend (inside container or local venv)
 
@@ -128,7 +131,8 @@ See `docs/ARCHITECTURE.md` for Mermaid diagrams (class, sequence, overview).
 
 ## CI / CD
 
-- **CI** (`ci.yml`): lint + type-check + test + build on every PR (main system)
+- **Docker CI** (`ci-docker.yml`): starts the stack from a clean checkout using `start.ps1` and verifies PostgreSQL migrations, MongoDB indexes, sign-in, and the connection between the two backends.
+- **CI** (`ci.yml`): lint, type checks, tests, and frontend build for the main system.
 - **Generator CI** (`ci-schema-generator.yml`): path-filtered, runs only when `services/schema-generator/**` changes
 - **Deploy** (`deploy.yml`): builds SHA-tagged images, pushes to GHCR, SSH deploys, rollback command documented
 

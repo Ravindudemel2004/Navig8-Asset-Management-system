@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from typing import Any
 
 import pytest
@@ -18,7 +18,7 @@ from app.main import create_app
 
 
 @pytest.fixture()
-def platform() -> TestClient:
+def platform() -> Iterator[TestClient]:
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
 
     @event.listens_for(engine.sync_engine, "connect")
@@ -52,7 +52,9 @@ def test_admin_can_access_users_endpoint(platform: TestClient) -> None:
 
 def test_student_cannot_access_users_endpoint(platform: TestClient) -> None:
     """Student role is forbidden from /users endpoint."""
-    student_headers = {"Authorization": f"Bearer {create_access_token('student', roles=['student'])}"}
+    student_headers = {
+        "Authorization": f"Bearer {create_access_token('student', roles=['student'])}"
+    }
     resp = platform.get("/api/v1/users", headers=student_headers)
     assert resp.status_code == 403
 
@@ -95,7 +97,9 @@ def test_admin_can_create_asset_type(platform: TestClient) -> None:
 
 def test_student_cannot_create_asset_type(platform: TestClient) -> None:
     """Student cannot create asset types."""
-    student_headers = {"Authorization": f"Bearer {create_access_token('student', roles=['student'])}"}
+    student_headers = {
+        "Authorization": f"Bearer {create_access_token('student', roles=['student'])}"
+    }
     api = "/api/v1"
 
     resp = platform.post(

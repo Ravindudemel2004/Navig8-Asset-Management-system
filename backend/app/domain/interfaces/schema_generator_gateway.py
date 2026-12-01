@@ -20,7 +20,14 @@ class SchemaGeneratorGateway(ABC):
         ...
 
     @abstractmethod
-    async def generate_proposal(self, property_name: str, created_by: str | None = None) -> dict[str, Any]:
+    async def remove_approved_schema(self, schema_id: str) -> None:
+        """Remove a schema from the approved catalog."""
+        ...
+
+    @abstractmethod
+    async def generate_proposal(
+        self, property_name: str, created_by: str | None = None
+    ) -> dict[str, Any]:
         """Generate a new schema proposal for the given property name."""
         ...
 
@@ -35,12 +42,16 @@ class SchemaGeneratorGateway(ABC):
         ...
 
     @abstractmethod
-    async def approve_proposal(self, proposal_id: str, approved_by: str | None = None) -> dict[str, Any]:
+    async def approve_proposal(
+        self, proposal_id: str, approved_by: str | None = None
+    ) -> dict[str, Any]:
         """Approve a schema proposal."""
         ...
 
     @abstractmethod
-    async def reject_proposal(self, proposal_id: str, reason: str, rejected_by: str | None = None) -> dict[str, Any]:
+    async def reject_proposal(
+        self, proposal_id: str, reason: str, rejected_by: str | None = None
+    ) -> dict[str, Any]:
         """Reject a schema proposal."""
         ...
 

@@ -1,9 +1,11 @@
 import { useSchemaImportViewModel } from "../viewmodels/useSchemaImportViewModel";
 import { EmptyState } from "../../../shared/components/ui/EmptyState";
 import { Button } from "../../../shared/components/ui/Button";
+import { RemoveApprovedSchemaButton } from "./RemoveApprovedSchemaButton";
 
 export function SchemaImportPage() {
-  const { schemas, preview, loading, error, previewSchema, runImport } = useSchemaImportViewModel();
+  const { schemas, preview, loading, error, previewSchema, runImport, onSchemaRemoved } =
+    useSchemaImportViewModel();
 
   if (loading) return <div className="py-12 text-center">Loading...</div>;
   if (error) return <div className="py-12 text-center text-red-600">{error}</div>;
@@ -21,9 +23,12 @@ export function SchemaImportPage() {
               {schemas.map((s) => (
                 <li key={s.id} className="flex items-center justify-between px-4 py-3">
                   <span className="text-sm text-gray-900">{s.title}</span>
-                  <Button variant="secondary" size="sm" onClick={() => previewSchema(s.id)}>
-                    Preview
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="secondary" size="sm" onClick={() => previewSchema(s.id)}>
+                      Preview
+                    </Button>
+                    <RemoveApprovedSchemaButton schema={s} onRemoved={onSchemaRemoved} />
+                  </div>
                 </li>
               ))}
             </ul>

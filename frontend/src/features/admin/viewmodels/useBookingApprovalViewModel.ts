@@ -1,21 +1,19 @@
 import { useState, useEffect, useCallback } from "react";
-import { get, post } from "../../../shared/api/httpClient";
 import { showToast } from "../../../shared/components/ui/Toast";
-import type { Booking, BookingDecision } from "../../bookings/models/types";
+import { decideBooking, getBookings } from "../../bookings/models/client";
+import type { AdminBooking, BookingDecision } from "../../bookings/models/types";
 
 export function useBookingApprovalViewModel() {
-  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [bookings, setBookings] = useState<AdminBooking[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [decidingId, setDecidingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const data = await get<Booking[]>("/api/v1/bookings", {
-        params: { status: "PENDING" },
-      });
-      setBookings(data);
+      setBookings(await getBookings());
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to load bookings");
     } finally {
@@ -28,14 +26,17 @@ export function useBookingApprovalViewModel() {
   }, [load]);
 
   const decide = async (id: string, decision: BookingDecision) => {
+    setDecidingId(id);
     try {
-      await post(`/api/v1/bookings/${id}/decision`, decision);
-      showToast(`Booking ${decision.decision.toLowerCase()}d`, "success");
+      const result = await decideBooking(id, decision);
+      showToast(`Booking ${result.status.toLowerCase()}`, "success");
       await load();
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : "Decision failed", "error");
+    } finally {
+      setDecidingId(null);
     }
   };
 
-  return { bookings, loading, error, decide, reload: load };
+  return { bookings, loading, error, decide, decidingId, reload: load };
 }

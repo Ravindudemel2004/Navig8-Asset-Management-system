@@ -1,10 +1,12 @@
 export type AttributeType =
   | "string"
   | "number"
+  | "integer"
   | "boolean"
   | "enum"
   | "date"
-  | "array";
+  | "array"
+  | "object";
 
 export interface AttributeDefinition {
   key: string;
@@ -12,7 +14,8 @@ export interface AttributeDefinition {
   type: AttributeType;
   required: boolean;
   unit?: string;
-  options?: string[];
+  options?: (string | number)[] | null;
+  managed?: boolean;
   default?: unknown;
 }
 

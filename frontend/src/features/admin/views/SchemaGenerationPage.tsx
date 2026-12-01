@@ -3,6 +3,7 @@ import { useSchemaGenerationViewModel } from "../viewmodels/useSchemaGenerationV
 import { EmptyState } from "../../../shared/components/ui/EmptyState";
 import { Button } from "../../../shared/components/ui/Button";
 import { Input } from "../../../shared/components/ui/Input";
+import { RemoveApprovedSchemaButton } from "./RemoveApprovedSchemaButton";
 
 export function SchemaGenerationPage() {
   const [editMode, setEditMode] = useState<"edit" | "revise" | null>(null);
@@ -16,18 +17,17 @@ export function SchemaGenerationPage() {
     setPending,
     generated,
     error,
-    notice,
     generating,
     approving,
     rejecting,
     importing,
     saving,
     saveProposal,
-    lastImportedAssetTypeId,
     runGenerate,
     runApprove,
     runReject,
     runImport,
+    onSchemaRemoved,
   } = useSchemaGenerationViewModel();
 
   return (
@@ -226,17 +226,6 @@ export function SchemaGenerationPage() {
             </div>
           )}
 
-          {lastImportedAssetTypeId && (
-            <div className="rounded-lg border border-green-200 bg-green-50 p-4">
-              <p className="text-sm text-green-800">
-                Successfully imported as Asset Type ID:{" "}
-                <code className="ml-2 bg-white px-1.5 py-0.5 rounded font-mono text-xs">
-                  {lastImportedAssetTypeId}
-                </code>
-              </p>
-            </div>
-          )}
-
           <div className="rounded-lg border border-gray-200 p-4">
             <h2 className="mb-4 text-lg font-semibold text-gray-900">Approved Schemas</h2>
             <ul className="divide-y divide-gray-200">
@@ -246,14 +235,12 @@ export function SchemaGenerationPage() {
                     className="flex items-center justify-between px-4 py-3"
                   >
                     <span className="text-sm text-gray-900">{schema.title}</span>
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      isLoading={importing}
-                      onClick={() => runImport(schema.id)}
-                    >
-                      Import
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                      <Button variant="primary" size="sm" isLoading={importing} onClick={() => runImport(schema.id)}>
+                        Import
+                      </Button>
+                      <RemoveApprovedSchemaButton schema={schema} onRemoved={onSchemaRemoved} />
+                    </div>
                   </li>
                 ))}
               {approvedSchemas.length === 0 && (
@@ -269,11 +256,6 @@ export function SchemaGenerationPage() {
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-700 text-sm">
           {error}
-        </div>
-      )}
-      {notice && (
-        <div className="rounded-lg border border-green-200 bg-green-50 p-4 text-green-700 text-sm">
-          {notice}
         </div>
       )}
     </div>

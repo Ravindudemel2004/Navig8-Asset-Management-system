@@ -48,3 +48,7 @@ export async function updateAssetType(
 ): Promise<AssetType> {
   return patch<AssetType>(`/api/v1/asset-types/${id}`, data);
 }
+
+export function deleteAssetType(id: string): Promise<void> {
+  return del<void>(`/api/v1/asset-types/${encodeURIComponent(id)}`);
+}

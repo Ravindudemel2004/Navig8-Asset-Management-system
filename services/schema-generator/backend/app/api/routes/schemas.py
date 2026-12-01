@@ -47,6 +47,15 @@ async def get_schema_versions(
     return versions
 
 
+@router.delete("/{schema_id}", status_code=204)
+async def remove_approved_schema(
+    schema_id: str,
+    service: SchemaService = Depends(get_schema_service),
+    current_user: str = Depends(require_main_admin),
+) -> None:
+    await service.remove_approved_schema(schema_id, current_user)
+
+
 @router.get("/{schema_id}/export")
 async def export_schema_json(
     schema_id: str,

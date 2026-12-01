@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import uuid
@@ -12,6 +13,7 @@ from app.services.validation_service import (
 )
 
 logger = logging.getLogger(__name__)
+AI_PROVIDER_TIMEOUT_SECONDS = 120
 
 
 SYSTEM_PROMPT = """You are an expert property schema generator for industrial equipment and assets.
@@ -92,11 +94,12 @@ class AIService:
         user_prompt = f"Generate a property schema for: {property_name}"
 
         try:
-            response = await provider.generate_json(
-                system_prompt=SYSTEM_PROMPT,
-                user_prompt=user_prompt,
-                temperature=0.1,
-            )
+            async with asyncio.timeout(AI_PROVIDER_TIMEOUT_SECONDS):
+                response = await provider.generate_json(
+                    system_prompt=SYSTEM_PROMPT,
+                    user_prompt=user_prompt,
+                    temperature=0.1,
+                )
         except Exception as e:
             logger.error(f"AI provider error: {type(e).__name__}: {str(e)}")
             raise
@@ -156,11 +159,12 @@ Return the COMPLETE revised schema with all fields (mandatory + AI-generated) in
 
         user_prompt = f"Revise the schema for: {current_schema.get('name', 'Property')}"
 
-        response = await provider.generate_json(
-            system_prompt=system_prompt,
-            user_prompt=user_prompt,
-            temperature=0.1,
-        )
+        async with asyncio.timeout(AI_PROVIDER_TIMEOUT_SECONDS):
+            response = await provider.generate_json(
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                temperature=0.1,
+            )
 
         try:
             schema_data = json.loads(response.content)

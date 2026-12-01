@@ -1,5 +1,5 @@
 import { get, post } from "../../../shared/api/httpClient";
-import type { Booking, BookingRequest, BookingDecision } from "./types";
+import type { AdminBooking, Booking, BookingRequest, BookingDecision } from "./types";
 
 export async function requestBooking(data: BookingRequest): Promise<Booking> {
   return post<Booking>("/api/v1/bookings", data);
@@ -9,8 +9,8 @@ export async function getMyBookings(): Promise<Booking[]> {
   return get<Booking[]>("/api/v1/bookings/mine");
 }
 
-export async function getBookings(): Promise<Booking[]> {
-  return get<Booking[]>("/api/v1/bookings");
+export async function getBookings(): Promise<AdminBooking[]> {
+  return get<AdminBooking[]>("/api/v1/bookings");
 }
 
 export async function decideBooking(

@@ -39,6 +39,7 @@ jobs:
         run: python -m pytest tests -v --tb=short
         env:
           MONGODB_URI: mongodb://localhost:27017
+          LITELLM_LOCAL_MODEL_COST_MAP: "True"
 
   generator-frontend:
     name: Generator Frontend — Lint & Build

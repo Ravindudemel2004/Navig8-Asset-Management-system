@@ -177,6 +177,17 @@ export const handlers = [
     return HttpResponse.json(types[index]);
   }),
 
+  http.delete("/api/v1/asset-types/:id", ({ request, params }) => {
+    if (!isAdmin(request)) return signedIn(request) ? forbidden() : unauthorized();
+    const index = types.findIndex(type => type.id === params.id);
+    if (index === -1) return HttpResponse.json({ detail: "Asset type not found" }, { status: 404 });
+    if (assets.some(asset => asset.typeId === params.id)) {
+      return HttpResponse.json({ detail: "This asset type is still in use by existing assets." }, { status: 409 });
+    }
+    types.splice(index, 1);
+    return new HttpResponse(null, { status: 204 });
+  }),
+
   http.get("/api/v1/assets", ({ request }) => {
     const params = new URL(request.url).searchParams;
     const query = (params.get("query") ?? "").toLowerCase();
@@ -256,6 +267,13 @@ export const handlers = [
     ? HttpResponse.json(schemas)
     : signedIn(request) ? forbidden() : unauthorized()),
 
+  http.delete("/api/v1/schema-import/schemas/:id", ({ request, params }) => {
+    if (!isAdmin(request)) return signedIn(request) ? forbidden() : unauthorized();
+    const index = schemas.findIndex(schema => schema.id === params.id);
+    if (index >= 0) schemas.splice(index, 1);
+    return new HttpResponse(null, { status: 204 });
+  }),
+
   http.get("/api/v1/schema-import/:key/preview", ({ request, params }) => {
     if (!isAdmin(request)) return forbidden();
     const schema = schemas.find((s) => s.id === params.key);
@@ -289,9 +307,21 @@ export const handlers = [
     ? HttpResponse.json(bookings.filter((b) => b.userId === student.id))
     : unauthorized()),
 
-  http.get("/api/v1/bookings", ({ request }) => isAdmin(request)
-    ? HttpResponse.json(bookings)
-    : signedIn(request) ? forbidden() : unauthorized()),
+  http.get("/api/v1/bookings", ({ request }) => {
+    if (!isAdmin(request)) return signedIn(request) ? forbidden() : unauthorized();
+    const status = new URL(request.url).searchParams.get("status");
+    return HttpResponse.json(bookings.filter(booking => !status || booking.status === status).map(booking => {
+      const asset = assets.find(item => item.id === booking.assetId);
+      const requester = [student, admin].find(user => user.id === booking.userId);
+      return {
+        ...booking,
+        requesterEmail: requester?.email ?? null,
+        requesterRole: requester?.roles[0] ?? null,
+        assetTypeName: types.find(type => type.id === asset?.typeId)?.name ?? null,
+        locationName: locations.find(location => location.id === asset?.locationId)?.name ?? null,
+      };
+    }));
+  }),
 
   http.post("/api/v1/bookings/:id/decision", async ({ request, params }) => {
     if (!isAdmin(request)) return forbidden();

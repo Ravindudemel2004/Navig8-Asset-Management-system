@@ -1,0 +1,39 @@
+name: CI (Docker Stack)
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fresh-install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start the stack from a fresh checkout
+        shell: pwsh
+        run: ./start.ps1
+
+      - name: Verify databases and application wiring
+        run: python3 scripts/smoke-docker.py
+
+      - name: Show service logs on failure
+        if: failure()
+        run: |
+          if [ -f .env.docker ]; then
+            docker compose --env-file .env.docker ps --all
+            docker compose --env-file .env.docker logs --no-color --tail 120
+          fi
+
+      - name: Remove this runner's test stack
+        if: always()
+        run: |
+          if [ -f .env.docker ]; then
+            docker compose --env-file .env.docker down --volumes
+          fi

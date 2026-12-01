@@ -18,6 +18,7 @@ from app.api.v1.storage import Admin, Database
 from app.core.config import get_settings
 from app.infrastructure.gateways.http_schema_generator_gateway import (
     HttpSchemaGeneratorGateway,
+    SchemaGeneratorTimeoutError,
     SchemaGeneratorUnavailableError,
 )
 
@@ -72,6 +73,8 @@ async def generate_schema(
     try:
         gateway = HttpSchemaGeneratorGateway(get_settings(), admin_id=admin.user_id)
         result = await gateway.generate_proposal(request.property_name, created_by=admin.user_id)
+    except SchemaGeneratorTimeoutError as exc:
+        raise HTTPException(504, "Schema generation timed out. Please try again.") from exc
     except SchemaGeneratorUnavailableError as exc:
         raise HTTPException(status_code=503, detail="Schema generator unavailable") from exc
     return GenerateSchemaResponse(**result)
@@ -94,7 +97,9 @@ async def list_proposals(
 async def update_proposal(proposal_id: str, request: UpdateRequest, admin: Admin) -> SchemaProposal:
     gateway = HttpSchemaGeneratorGateway(get_settings(), admin_id=admin.user_id)
     try:
-        return SchemaProposal(**await gateway.update_proposal(proposal_id, request.schema_definition))
+        return SchemaProposal(
+            **await gateway.update_proposal(proposal_id, request.schema_definition)
+        )
     except SchemaGeneratorUnavailableError as exc:
         raise HTTPException(503, "Unable to update schema proposal") from exc
 
@@ -103,7 +108,11 @@ async def update_proposal(proposal_id: str, request: UpdateRequest, admin: Admin
 async def revise_proposal(proposal_id: str, request: ReviseRequest, admin: Admin) -> SchemaProposal:
     gateway = HttpSchemaGeneratorGateway(get_settings(), admin_id=admin.user_id)
     try:
-        return SchemaProposal(**await gateway.revise_proposal(proposal_id, request.revision_instruction))
+        return SchemaProposal(
+            **await gateway.revise_proposal(proposal_id, request.revision_instruction)
+        )
+    except SchemaGeneratorTimeoutError as exc:
+        raise HTTPException(504, "Schema revision timed out. Please try again.") from exc
     except SchemaGeneratorUnavailableError as exc:
         raise HTTPException(503, "Unable to revise schema proposal") from exc
 
@@ -134,7 +143,9 @@ async def reject_proposal(
 ) -> GenerateSchemaResponse:
     try:
         gateway = HttpSchemaGeneratorGateway(get_settings(), admin_id=admin.user_id)
-        result = await gateway.reject_proposal(proposal_id, request.reason, rejected_by=admin.user_id)
+        result = await gateway.reject_proposal(
+            proposal_id, request.reason, rejected_by=admin.user_id
+        )
     except SchemaGeneratorUnavailableError as exc:
         raise HTTPException(status_code=503, detail="Schema generator unavailable") from exc
     if not result:
@@ -151,7 +162,9 @@ async def reject_proposal(
 @router.get("/schemas", response_model=list[dict[str, Any]])
 async def approved_schemas(admin: Admin) -> list[dict[str, Any]]:
     try:
-        rows = await HttpSchemaGeneratorGateway(get_settings(), admin_id=admin.user_id).list_approved()
+        rows = await HttpSchemaGeneratorGateway(
+            get_settings(), admin_id=admin.user_id
+        ).list_approved()
     except SchemaGeneratorUnavailableError as exc:
         raise HTTPException(status_code=503, detail="Schema generator unavailable") from exc
     return [

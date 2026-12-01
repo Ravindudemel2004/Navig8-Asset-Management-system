@@ -1,4 +1,4 @@
-import { get, post, put } from "../../../shared/api/httpClient";
+import { del, get, post, put } from "../../../shared/api/httpClient";
 import type {
   AdminUser,
   Location,
@@ -8,6 +8,13 @@ import type {
   GenerateSchemaResponse,
   SchemaProposal,
 } from "./types";
+
+// The backend allows up to 135 seconds for an AI operation.
+const AI_SCHEMA_TIMEOUT_MS = 150_000;
+
+function normalizeSchemaStatus<T extends { status: string }>(record: T): T {
+  return { ...record, status: record.status.toUpperCase() };
+}
 
 export async function getUsers(): Promise<AdminUser[]> {
   return get<AdminUser[]>("/api/v1/users");
@@ -29,6 +36,10 @@ export async function getApprovedSchemas(): Promise<ApprovedSchema[]> {
   return get<ApprovedSchema[]>("/api/v1/schema-import/schemas");
 }
 
+export function removeApprovedSchema(schemaId: string): Promise<void> {
+  return del<void>(`/api/v1/schema-import/schemas/${encodeURIComponent(schemaId)}`);
+}
+
 export async function previewSchemaImport(
   schemaId: string
 ): Promise<SchemaImportPreview> {
@@ -47,12 +58,13 @@ export async function generateSchemaDraft(
 ): Promise<GenerateSchemaResponse> {
   return post<GenerateSchemaResponse>("/api/v1/schema-generation/generate", {
     property_name: propertyName,
-  });
+  }, { timeout: AI_SCHEMA_TIMEOUT_MS }).then(normalizeSchemaStatus);
 }
 
 export async function getSchemaProposals(status?: string): Promise<SchemaProposal[]> {
-  const query = status ? `?status=${encodeURIComponent(status)}` : "";
-  return get<SchemaProposal[]>(`/api/v1/schema-generation/proposals${query}`);
+  const query = status ? `?status=${encodeURIComponent(status.toLowerCase())}` : "";
+  const proposals = await get<SchemaProposal[]>(`/api/v1/schema-generation/proposals${query}`);
+  return proposals.map(normalizeSchemaStatus);
 }
 
 export async function approveSchemaProposal(
@@ -67,13 +79,13 @@ export async function approveSchemaProposal(
 export function updateSchemaProposal(proposalId: string, schema: Record<string, unknown>) {
   return put<SchemaProposal>(`/api/v1/schema-generation/proposals/${proposalId}`, {
     schema_definition: schema,
-  });
+  }).then(normalizeSchemaStatus);
 }
 
 export function reviseSchemaProposal(proposalId: string, instruction: string) {
   return post<SchemaProposal>(`/api/v1/schema-generation/proposals/${proposalId}/revise`, {
     revision_instruction: instruction,
-  });
+  }, { timeout: AI_SCHEMA_TIMEOUT_MS }).then(normalizeSchemaStatus);
 }
 
 export async function rejectSchemaProposal(

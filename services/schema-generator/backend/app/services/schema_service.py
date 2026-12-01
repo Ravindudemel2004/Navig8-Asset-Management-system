@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Dict, Any, List, Optional
 from app.database import get_db
 from app.models.proposal import (
@@ -241,12 +241,18 @@ class SchemaService:
         return {"proposal": proposal, "schema": approved_schema}
 
     async def get_approved_schema(self, schema_id: str) -> Optional[Dict[str, Any]]:
-        doc = await self.db.schemas.find_one({"schema_id": schema_id})
+        doc = await self.db.schemas.find_one({"schema_id": schema_id, "removed_at": None})
         return doc
+
+    async def remove_approved_schema(self, schema_id: str, removed_by: str) -> None:
+        await self.db.schemas.update_many(
+            {"schema_id": schema_id, "removed_at": None},
+            {"$set": {"removed_at": datetime.now(UTC), "removed_by": removed_by}},
+        )
 
     async def get_approved_schema_by_name(self, property_name: str) -> Optional[Dict[str, Any]]:
         doc = await self.db.schemas.find_one(
-            {"property_name": property_name},
+            {"property_name": property_name, "removed_at": None},
             sort=[("version", -1)],
         )
         return doc
@@ -257,7 +263,7 @@ class SchemaService:
         limit: int = 20,
         offset: int = 0,
     ) -> List[Dict[str, Any]]:
-        query = {}
+        query: dict[str, Any] = {"removed_at": None}
         if property_name:
             query["property_name"] = {"$regex": property_name, "$options": "i"}
 
@@ -265,12 +271,14 @@ class SchemaService:
         return await cursor.to_list(length=limit)
 
     async def get_schema_versions(self, schema_id: str) -> List[Dict[str, Any]]:
-        base_schema = await self.db.schemas.find_one({"schema_id": schema_id})
+        base_schema = await self.get_approved_schema(schema_id)
         if not base_schema:
             return []
 
         property_name = base_schema["property_name"]
-        cursor = self.db.schemas.find({"property_name": property_name}).sort("version", 1)
+        cursor = self.db.schemas.find(
+            {"property_name": property_name, "removed_at": None}
+        ).sort("version", 1)
         return await cursor.to_list(length=100)
 
     async def export_schema_json(self, schema_id: str) -> Optional[Dict[str, Any]]:
@@ -296,7 +304,7 @@ class SchemaService:
     async def get_dashboard_stats(self) -> Dict[str, int]:
         total = await self.db.schema_proposals.count_documents({})
         pending = await self.db.schema_proposals.count_documents({"status": ProposalStatus.PENDING_APPROVAL.value})
-        approved = await self.db.schema_proposals.count_documents({"status": ProposalStatus.APPROVED.value})
+        approved = await self.db.schemas.count_documents({"removed_at": None})
         rejected = await self.db.schema_proposals.count_documents({"status": ProposalStatus.REJECTED.value})
 
         return {

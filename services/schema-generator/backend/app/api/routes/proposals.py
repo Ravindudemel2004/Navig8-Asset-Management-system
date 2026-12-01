@@ -70,13 +70,16 @@ async def revise_proposal(
     service: SchemaService = Depends(get_schema_service),
     current_user: str = Depends(require_main_admin),
 ):
-    proposal = await service.revise_proposal(
-        proposal_id=proposal_id,
-        revision_instruction=request.revision_instruction,
-        requested_by=current_user,
-        api_key=request.api_key,
-        model=request.model,
-    )
+    try:
+        proposal = await service.revise_proposal(
+            proposal_id=proposal_id,
+            revision_instruction=request.revision_instruction,
+            requested_by=current_user,
+            api_key=request.api_key,
+            model=request.model,
+        )
+    except TimeoutError as exc:
+        raise HTTPException(status_code=504, detail="The AI provider timed out") from exc
     if not proposal:
         raise HTTPException(status_code=404, detail="Proposal not found or not revisable")
     return proposal

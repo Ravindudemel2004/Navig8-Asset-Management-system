@@ -7,7 +7,7 @@ from pydantic import AwareDatetime, BaseModel
 from sqlalchemy import Select, func, select
 
 from app.api.v1.storage import Admin, Database, Member, commit, required
-from app.infrastructure.db.models import AssetOrm, AssetTypeOrm, BookingOrm, UserOrm
+from app.infrastructure.db.models import AssetOrm, AssetTypeOrm, BookingOrm, LocationOrm, UserOrm
 
 router = APIRouter(tags=["Bookings"])
 
@@ -93,10 +93,37 @@ async def mine(db: Database, member: Member) -> list[dict[str, Any]]:
 async def all_bookings(
     db: Database, admin: Admin, status: str | None = None
 ) -> list[dict[str, Any]]:
-    stmt = booking_list()
+    stmt = (
+        select(
+            BookingOrm,
+            AssetOrm.name,
+            UserOrm.email,
+            UserOrm.user_type,
+            AssetTypeOrm.name,
+            LocationOrm.name,
+            AssetOrm.attributes["location"].as_string(),
+        )
+        .join(AssetOrm, BookingOrm.asset_id == AssetOrm.id)
+        .outerjoin(UserOrm, BookingOrm.user_id == UserOrm.user_id)
+        .outerjoin(AssetTypeOrm, AssetOrm.asset_type_id == AssetTypeOrm.id)
+        .outerjoin(LocationOrm, AssetOrm.location_id == LocationOrm.location_id)
+        .order_by(BookingOrm.start_at.desc())
+    )
     if status:
         stmt = stmt.where(BookingOrm.status == status)
-    return [view(row, name) for row, name in await db.execute(stmt)]
+    return [
+        view(row, asset_name)
+        | {
+            "requesterEmail": email,
+            "requesterRole": role,
+            "assetTypeName": asset_type,
+            "locationName": location
+            or (location_attribute if isinstance(location_attribute, str) else None),
+        }
+        for row, asset_name, email, role, asset_type, location, location_attribute in await db.execute(
+            stmt
+        )
+    ]
 
 
 @router.post("/bookings/{key}/cancel")

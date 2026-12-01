@@ -17,12 +17,14 @@ from app.infrastructure.db.models import (
     AssetTypeOrm,
     AttributeDefinitionOrm,
     LocationOrm,
+    ServiceOfferingOrm,
     TagOrm,
 )
 
 router = APIRouter(tags=["Catalogue"])
 Status = Literal["available", "maintenance", "retired"]
 ALLOWED_IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
+IMPORT_MANAGED_ATTRIBUTES = frozenset({"property_id", "name"})
 
 
 class Named(BaseModel):
@@ -106,10 +108,20 @@ async def type_view(db: Database, row: AssetTypeOrm) -> dict[str, Any]:
                 "required": a.required,
                 "unit": a.unit,
                 "options": a.enum_values,
+                "managed": is_import_managed(row, a),
             }
             for a in await definitions(db, row.id)
         ],
     }
+
+
+def is_import_managed(asset_type: AssetTypeOrm, attribute: AttributeDefinitionOrm) -> bool:
+    return (
+        asset_type.source_schema_id is not None
+        and attribute.key in IMPORT_MANAGED_ATTRIBUTES
+        and attribute.data_type == "string"
+        and attribute.enum_values is None
+    )
 
 
 @router.get("/asset-types")
@@ -156,6 +168,21 @@ async def patch_type(key: str, data: TypePatch, db: Database, admin: Admin) -> d
     row.version += 1
     await commit(db)
     return await type_view(db, row)
+
+
+@router.delete("/asset-types/{key}", status_code=204)
+async def remove_type(key: str, db: Database, admin: Admin) -> None:
+    row = await required(db, AssetTypeOrm, key, True)
+    in_use = await db.scalar(select(AssetOrm.id).where(AssetOrm.asset_type_id == key).limit(1))
+    if in_use is not None:
+        raise HTTPException(409, "This asset type is still in use by existing assets.")
+
+    await db.execute(
+        delete(AttributeDefinitionOrm).where(AttributeDefinitionOrm.asset_type_id == key)
+    )
+    await db.execute(delete(ServiceOfferingOrm).where(ServiceOfferingOrm.asset_type_id == key))
+    await db.delete(row)
+    await commit(db)
 
 
 async def asset_view(db: Database, row: AssetOrm) -> dict[str, Any]:
@@ -224,22 +251,28 @@ async def get_asset(key: str, db: Database) -> dict[str, Any]:
 
 
 async def save_asset(db: Database, row: AssetOrm, data: AssetInput) -> dict[str, Any]:
-    await required(db, AssetTypeOrm, data.typeId)
+    asset_type = await required(db, AssetTypeOrm, data.typeId)
     if data.locationId:
         await required(db, LocationOrm, data.locationId)
+    attrs = await definitions(db, data.typeId)
     defs = {
         a.key: AttributeDefinition(
             a.key, a.label, a.data_type, a.required, enum_values=a.enum_values
         )
-        for a in await definitions(db, data.typeId)
+        for a in attrs
     }
-    errors = AttributeValidator(defs).validate(data.attributes)
+    attributes = dict(data.attributes)
+    managed_values = {"property_id": row.id, "name": data.name}
+    for attribute in attrs:
+        if is_import_managed(asset_type, attribute):
+            attributes[attribute.key] = managed_values[attribute.key]
+    errors = AttributeValidator(defs).validate(attributes)
     if errors:
         raise HTTPException(422, "; ".join(errors))
     for tag in set(data.tags):
         await required(db, TagOrm, tag)
     row.name, row.asset_type_id, row.location_id = data.name, data.typeId, data.locationId or None
-    row.status, row.attributes = data.status, data.attributes
+    row.status, row.attributes = data.status, attributes
     db.add(row)
     await db.flush()
     await db.execute(delete(AssetTagOrm).where(AssetTagOrm.asset_id == row.id))

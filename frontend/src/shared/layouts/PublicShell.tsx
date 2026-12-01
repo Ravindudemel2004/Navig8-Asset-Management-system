@@ -3,7 +3,7 @@ import { useAuth } from "../providers/AuthProvider";
 
 const navItems = [
   { to: "/", label: "Home", end: true },
-  { to: "/assets", label: "Assets" },
+  { to: "/assets", label: "Assets", adminOnly: true },
   { to: "/bookings", label: "Book" },
   { to: "/my-bookings", label: "My Bookings" },
   { to: "/external/library", label: "Library" },
@@ -18,6 +18,8 @@ export function PublicShell() {
   if (!user) {
     return <main className="max-w-7xl mx-auto p-6"><NavLink className="text-blue-700" to="/login">Sign in or create an account</NavLink><Outlet /></main>;
   }
+  const isAdmin = user.roles.includes("admin");
+  const visibleNavItems = navItems.filter((item) => !item.adminOnly || isAdmin);
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -29,8 +31,8 @@ export function PublicShell() {
               <span className="text-sm font-semibold text-gray-600">EFac</span>
             </div>
             <div className="flex flex-wrap gap-2 text-sm font-medium">
-              {user.roles.includes("admin") && <NavLink to="/admin/dashboard">Admin</NavLink>}
-              {navItems.map((item) => (
+              {isAdmin && <NavLink to="/admin/dashboard">Admin</NavLink>}
+              {visibleNavItems.map((item) => (
                 <NavLink
                   key={item.to}
                   to={item.to}
