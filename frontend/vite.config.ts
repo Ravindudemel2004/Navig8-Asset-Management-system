@@ -9,8 +9,8 @@ export default defineConfig({
   envDir: "..",
   server: {
     proxy: {
-      "/api": "http://127.0.0.1:8000",
-      "/media": "http://127.0.0.1:8000",
+      "/api": process.env.NAVIG8_DEV_API_TARGET || "http://127.0.0.1:8000",
+      "/media": process.env.NAVIG8_DEV_API_TARGET || "http://127.0.0.1:8000",
     },
   },
 });
