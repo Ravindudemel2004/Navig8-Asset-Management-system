@@ -3,6 +3,7 @@ import { Table } from "../../../shared/components/ui/Table";
 import { Badge } from "../../../shared/components/ui/Badge";
 import { EmptyState } from "../../../shared/components/ui/EmptyState";
 import { Button } from "../../../shared/components/ui/Button";
+import { Calendar } from "lucide-react";
 
 const columns = [
   { key: "assetName", label: "Asset" },
@@ -24,12 +25,12 @@ const statusVariant = (status: string) =>
 export function MyBookingsPage() {
   const { bookings, loading, error, cancel } = useMyBookingsViewModel();
 
-  if (loading) return <div className="py-12 text-center">Loading...</div>;
-  if (error) return <div className="py-12 text-center text-red-600">{error}</div>;
+  if (loading) return <div className="py-12 text-center text-muted">Loading...</div>;
+  if (error) return <div className="py-12 text-center text-danger">{error}</div>;
 
   const data = bookings.map((b) => ({
     assetName: b.assetName ?? b.assetId,
-    start: b.start,
+    start: <span className="flex items-center gap-1"><Calendar className="h-3 w-3 text-muted" /> {b.start}</span>,
     end: b.end,
     status: <Badge variant={statusVariant(b.status)}>{b.status}</Badge>,
     actions:
@@ -41,12 +42,20 @@ export function MyBookingsPage() {
   }));
 
   return (
-    <div className="py-6 space-y-6">
-      <h1 className="text-2xl font-bold text-gray-900">My Bookings</h1>
+    <div className="space-y-6">
+      <h1 className="text-2xl font-bold text-ink">My Bookings</h1>
       {bookings.length === 0 ? (
-        <EmptyState title="No bookings yet" description="Request a booking to get started." />
+        <div className="rounded-xl border border-slate-100 bg-card p-8 shadow-sm">
+          <EmptyState
+            illustration="/images/empty-states/no-bookings.svg"
+            title="No bookings yet"
+            description="Request a booking to get started."
+          />
+        </div>
       ) : (
-        <Table columns={columns} data={data} />
+        <div className="rounded-xl border border-slate-100 bg-card shadow-sm overflow-hidden">
+          <Table columns={columns} data={data} />
+        </div>
       )}
     </div>
   );

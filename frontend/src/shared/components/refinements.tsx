@@ -17,6 +17,9 @@ export function SearchBar({ value, onChange, placeholder }: SearchBarProps) {
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
+        aria-label={placeholder ?? "Search"}
+        type="search"
+        maxLength={200}
         className="pl-9"
       />
     </div>

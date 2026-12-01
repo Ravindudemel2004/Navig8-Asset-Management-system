@@ -1,16 +1,19 @@
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 
 from app.api.v1.storage import Admin, Database, commit, required
 from app.core.config import get_settings
+from app.core.deps import CurrentUser, get_current_user
+from app.domain.asset_work import SUPPORTED_WORK, normalize_supported_work, supported_work_defaults
 from app.domain.entities.attribute_definition import AttributeDefinition
 from app.domain.rules.attribute_validator import AttributeValidator
+from app.infrastructure.db.asset_search import match_assets
 from app.infrastructure.db.models import (
     AssetOrm,
     AssetTagOrm,
@@ -68,6 +71,10 @@ class AssetPatch(BaseModel):
     attributes: dict[str, Any] | None = None
 
 
+class SupportedWorkInput(BaseModel):
+    tasks: list[str]
+
+
 async def definitions(db: Database, type_id: str) -> Sequence[AttributeDefinitionOrm]:
     return (
         await db.scalars(
@@ -109,6 +116,11 @@ async def type_view(db: Database, row: AssetTypeOrm) -> dict[str, Any]:
                 "unit": a.unit,
                 "options": a.enum_values,
                 "managed": is_import_managed(row, a),
+                **(
+                    {"default": supported_work_defaults(row.json_schema_snapshot)}
+                    if a.key == SUPPORTED_WORK
+                    else {}
+                ),
             }
             for a in await definitions(db, row.id)
         ],
@@ -185,8 +197,15 @@ async def remove_type(key: str, db: Database, admin: Admin) -> None:
     await commit(db)
 
 
-async def asset_view(db: Database, row: AssetOrm) -> dict[str, Any]:
-    tags = await db.scalars(select(AssetTagOrm.tag_id).where(AssetTagOrm.asset_id == row.id))
+async def asset_view(db: Database, row: AssetOrm, tags: list[str] | None = None) -> dict[str, Any]:
+    if tags is None:
+        tags = list(
+            await db.scalars(
+                select(AssetTagOrm.tag_id)
+                .where(AssetTagOrm.asset_id == row.id)
+                .order_by(AssetTagOrm.tag_id)
+            )
+        )
     return {
         "id": row.id,
         "name": row.name,
@@ -195,7 +214,7 @@ async def asset_view(db: Database, row: AssetOrm) -> dict[str, Any]:
         "attributes": row.attributes or {},
         "photoUrl": row.photo_url,
         "status": "available" if row.status == "active" else row.status,
-        "tags": list(tags),
+        "tags": tags,
         "createdAt": row.created_at,
     }
 
@@ -203,7 +222,8 @@ async def asset_view(db: Database, row: AssetOrm) -> dict[str, Any]:
 @router.get("/assets")
 async def search(
     db: Database,
-    query: str = "",
+    viewer: Annotated[CurrentUser | None, Depends(get_current_user)],
+    query: str = Query("", max_length=200),
     typeId: str = "",
     locationId: str = "",
     status: Status | None = None,
@@ -212,8 +232,12 @@ async def search(
     pageSize: int = Query(50, ge=1, le=200),
 ) -> dict[str, Any]:
     stmt = select(AssetOrm)
+    query = " ".join(query.split())
     if query:
-        stmt = stmt.where(AssetOrm.name.icontains(query, autoescape=True))
+        if viewer and viewer.has_role("admin"):
+            stmt = stmt.where(AssetOrm.name.icontains(query, autoescape=True))
+        else:
+            stmt = match_assets(stmt, query, indexed=db.get_bind().dialect.name == "postgresql")
     if typeId:
         stmt = stmt.where(AssetOrm.asset_type_id == typeId)
     if locationId:
@@ -226,12 +250,23 @@ async def search(
         stmt = stmt.where(
             AssetOrm.id.in_(select(AssetTagOrm.asset_id).where(AssetTagOrm.tag_id == tag))
         )
-    count = await db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
-    rows = await db.scalars(
-        stmt.order_by(AssetOrm.name, AssetOrm.id).offset((page - 1) * pageSize).limit(pageSize)
+    count = await db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
+    rows = list(
+        await db.scalars(
+            stmt.order_by(AssetOrm.name, AssetOrm.id).offset((page - 1) * pageSize).limit(pageSize)
+        )
     )
+    tags_by_asset: dict[str, list[str]] = {row.id: [] for row in rows}
+    if rows:
+        pairs = await db.execute(
+            select(AssetTagOrm.asset_id, AssetTagOrm.tag_id)
+            .where(AssetTagOrm.asset_id.in_(tags_by_asset))
+            .order_by(AssetTagOrm.tag_id)
+        )
+        for asset_id, tag_id in pairs:
+            tags_by_asset[asset_id].append(tag_id)
     return {
-        "assets": [await asset_view(db, r) for r in rows],
+        "assets": [await asset_view(db, row, tags_by_asset[row.id]) for row in rows],
         "meta": {
             "total": count,
             "page": page,
@@ -262,6 +297,14 @@ async def save_asset(db: Database, row: AssetOrm, data: AssetInput) -> dict[str,
         for a in attrs
     }
     attributes = dict(data.attributes)
+    work_definition = defs.get(SUPPORTED_WORK)
+    if SUPPORTED_WORK in attributes or work_definition is not None:
+        value = attributes.get(
+            SUPPORTED_WORK, supported_work_defaults(asset_type.json_schema_snapshot)
+        )
+        attributes[SUPPORTED_WORK] = validated_work(
+            value, required=work_definition is not None and work_definition.required
+        )
     managed_values = {"property_id": row.id, "name": data.name}
     for attribute in attrs:
         if is_import_managed(asset_type, attribute):
@@ -279,6 +322,16 @@ async def save_asset(db: Database, row: AssetOrm, data: AssetInput) -> dict[str,
     db.add_all([AssetTagOrm(asset_id=row.id, tag_id=t) for t in set(data.tags)])
     await commit(db)
     return await asset_view(db, row)
+
+
+def validated_work(value: object, *, required: bool) -> list[str]:
+    try:
+        tasks = normalize_supported_work(value)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if required and not tasks:
+        raise HTTPException(422, "Add at least one task this asset supports.")
+    return tasks
 
 
 @router.post("/assets", status_code=201)
@@ -318,6 +371,21 @@ async def patch_asset(key: str, data: AssetPatch, db: Database, admin: Admin) ->
     if any(v is None for k, v in changes.items() if k != "locationId"):
         raise HTTPException(422, "Only locationId may be null")
     return await save_asset(db, row, AssetInput.model_validate(values | changes))
+
+
+@router.patch("/assets/{key}/supported-work")
+async def update_supported_work(
+    key: str, data: SupportedWorkInput, db: Database, admin: Admin
+) -> dict[str, Any]:
+    row = await required(db, AssetOrm, key, True)
+    work_required = any(
+        attribute.key == SUPPORTED_WORK and attribute.required
+        for attribute in await definitions(db, row.asset_type_id)
+    )
+    tasks = validated_work(data.tasks, required=work_required)
+    row.attributes = {**(row.attributes or {}), SUPPORTED_WORK: tasks}
+    await commit(db)
+    return await asset_view(db, row)
 
 
 @router.delete("/assets/{key}", status_code=204)

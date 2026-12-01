@@ -23,5 +23,12 @@ const messages = {
   maintenance: "Maintenance",
   rejected: "Rejected",
   motif: "Signature stripes",
+  fast: "Fast",
+  base: "Base",
+  slow: "Slow",
+  slower: "Slower",
+  easeStandard: "Standard easing",
+  easeEmphasized: "Emphasized easing",
+  easeDecelerate: "Decelerate easing",
 } as const;
 export const t = (key: keyof typeof messages) => messages[key];

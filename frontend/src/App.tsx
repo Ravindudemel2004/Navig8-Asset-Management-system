@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Navigate, Routes, Route } from "react-router-dom";
 import { AuthProvider, RouteGuard, AdminRouteGuard } from "./shared/providers/AuthProvider";
+import { MotionProvider } from "./shared/motion/MotionProvider";
 import { PublicShell } from "./shared/layouts/PublicShell";
 import { AdminShell } from "./shared/layouts/AdminShell";
 import { Toaster } from "./shared/components/ui/Toast";
@@ -91,7 +92,8 @@ const FoundationPage = lazy(() => import("./features/design/views/FoundationPage
 
 export default function App() {
   return (
-    <AuthProvider>
+    <MotionProvider>
+      <AuthProvider>
       <BrowserRouter>
         <Suspense
           fallback={
@@ -127,16 +129,10 @@ export default function App() {
               <Route path="schema-import" element={<SchemaImportPage />} />
               <Route path="schema-generation" element={<SchemaGenerationPage />} />
               <Route path="locations" element={<LocationsPage />} />
+              <Route path="reports" element={<ReportsPage />} />
               <Route path="users" element={<UsersPage />} />
             </Route>
-            <Route
-              path="/reports"
-              element={
-                <AdminRouteGuard>
-                  <ReportsPage />
-                </AdminRouteGuard>
-              }
-            />
+            <Route path="/reports" element={<Navigate to="/admin/reports" replace />} />
             <Route path="/external/gym" element={<GymPage />} />
             <Route path="/external/auditorium" element={<AuditoriumPage />} />
             <Route path="/external/library" element={<LibraryPage />} />
@@ -144,6 +140,7 @@ export default function App() {
         </Suspense>
       </BrowserRouter>
       <Toaster />
-    </AuthProvider>
+      </AuthProvider>
+    </MotionProvider>
   );
 }

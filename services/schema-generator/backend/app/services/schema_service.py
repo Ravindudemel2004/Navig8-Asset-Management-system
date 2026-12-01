@@ -9,8 +9,12 @@ from app.models.proposal import (
     ProposalStatus,
     AuditAction,
 )
-from app.services.validation_service import validate_and_enforce_schema, generate_json_schema
+from app.services.validation_service import ensure_supported_work, validate_and_enforce_schema, generate_json_schema
 from app.services.ai_service import AIService
+
+
+def schema_document_with_work(doc: Dict[str, Any]) -> Dict[str, Any]:
+    return {**doc, "schema_definition": ensure_supported_work(doc["schema_definition"])}
 
 
 class SchemaService:
@@ -26,7 +30,7 @@ class SchemaService:
         model: Optional[str] = None,
     ) -> Dict[str, Any]:
         ai_result = await self.ai_service.generate_schema(property_name, api_key, model)
-        schema_def = ai_result["schema_definition"]
+        schema_def = ensure_supported_work(ai_result["schema_definition"])
 
         proposal_id = str(uuid.uuid4())
         proposal = SchemaProposal(
@@ -57,7 +61,7 @@ class SchemaService:
 
     async def get_proposal(self, proposal_id: str) -> Optional[Dict[str, Any]]:
         doc = await self.db.schema_proposals.find_one({"proposal_id": proposal_id})
-        return doc
+        return schema_document_with_work(doc) if doc else None
 
     async def list_proposals(
         self,
@@ -73,7 +77,7 @@ class SchemaService:
             query["property_name"] = {"$regex": property_name, "$options": "i"}
 
         cursor = self.db.schema_proposals.find(query).sort("created_at", -1).skip(offset).limit(limit)
-        return await cursor.to_list(length=limit)
+        return [schema_document_with_work(doc) for doc in await cursor.to_list(length=limit)]
 
     async def update_proposal(
         self,
@@ -215,7 +219,7 @@ class SchemaService:
         approved_schema = ApprovedSchema(
             schema_id=schema_id,
             property_name=proposal["property_name"],
-            schema_definition=proposal["schema_definition"],
+            schema_definition=ensure_supported_work(proposal["schema_definition"]),
             version=1,
             approved_by=approved_by,
         )
@@ -242,7 +246,7 @@ class SchemaService:
 
     async def get_approved_schema(self, schema_id: str) -> Optional[Dict[str, Any]]:
         doc = await self.db.schemas.find_one({"schema_id": schema_id, "removed_at": None})
-        return doc
+        return schema_document_with_work(doc) if doc else None
 
     async def remove_approved_schema(self, schema_id: str, removed_by: str) -> None:
         await self.db.schemas.update_many(
@@ -255,7 +259,7 @@ class SchemaService:
             {"property_name": property_name, "removed_at": None},
             sort=[("version", -1)],
         )
-        return doc
+        return schema_document_with_work(doc) if doc else None
 
     async def list_approved_schemas(
         self,
@@ -268,7 +272,7 @@ class SchemaService:
             query["property_name"] = {"$regex": property_name, "$options": "i"}
 
         cursor = self.db.schemas.find(query).sort("approved_at", -1).skip(offset).limit(limit)
-        return await cursor.to_list(length=limit)
+        return [schema_document_with_work(doc) for doc in await cursor.to_list(length=limit)]
 
     async def get_schema_versions(self, schema_id: str) -> List[Dict[str, Any]]:
         base_schema = await self.get_approved_schema(schema_id)
@@ -279,17 +283,14 @@ class SchemaService:
         cursor = self.db.schemas.find(
             {"property_name": property_name, "removed_at": None}
         ).sort("version", 1)
-        return await cursor.to_list(length=100)
+        return [schema_document_with_work(doc) for doc in await cursor.to_list(length=100)]
 
     async def export_schema_json(self, schema_id: str) -> Optional[Dict[str, Any]]:
         schema = await self.get_approved_schema(schema_id)
         if not schema:
             return None
 
-        json_schema = schema["schema_definition"].get("json_schema")
-        if not json_schema:
-            from app.services.validation_service import generate_json_schema
-            json_schema = generate_json_schema(schema["schema_definition"])
+        json_schema = schema["schema_definition"]["json_schema"]
 
         await self._log_audit(
             user_id="system",

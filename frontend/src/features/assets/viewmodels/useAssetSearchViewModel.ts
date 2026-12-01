@@ -1,10 +1,12 @@
 import { useState, useCallback, useEffect, useRef } from "react";
-import { get } from "../../../shared/api/httpClient";
-import type { Asset, AssetSearchQuery, PaginatedResponse } from "../models/types";
+import { useAuth } from "../../../shared/providers/AuthProvider";
+import { searchAssets } from "../models/client";
+import type { Asset } from "../models/types";
 
 export function useAssetSearchViewModel() {
   const [assets, setAssets] = useState<Asset[]>([]);
-  const [loading, setLoading] = useState(false);
+  const { user, loading: authLoading } = useAuth();
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [typeId, setTypeId] = useState("");
@@ -12,29 +14,42 @@ export function useAssetSearchViewModel() {
   const [page, setPage] = useState(1);
 
   const [totalPages, setTotalPages] = useState(0);
-  const latest = useRef(0);
+  const pending = useRef<AbortController | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const search = useCallback(async () => {
-    const request = ++latest.current;
+    if (authLoading) return;
+    clearTimeout(timer.current);
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
     setLoading(true);
     setError(null);
     try {
-      const params: AssetSearchQuery = { page };
-      if (query) params.query = query;
-      if (typeId) params.typeId = typeId;
-      if (status) params.status = status;
-      const response = await get<PaginatedResponse<Asset>>("/api/v1/assets", { params });
-      if (request !== latest.current) return;
+      const response = await searchAssets({
+        page,
+        query: query.trim() || undefined,
+        typeId: typeId || undefined,
+        status: status || undefined,
+      }, controller.signal);
+      if (controller.signal.aborted) return;
       setTotalPages(response.meta?.totalPages ?? 0);
       setAssets(response.assets ?? []);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Search failed";
-      if (request === latest.current) setError(message);
+      if (!controller.signal.aborted) setError(message);
     } finally {
-      if (request === latest.current) setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
-  }, [query, typeId, status, page]);
+  }, [authLoading, query, typeId, status, page]);
 
-  useEffect(() => { const timer = setTimeout(search, 200); return () => { clearTimeout(timer); latest.current++; }; }, [search]);
+  useEffect(() => {
+    if (authLoading) return;
+    timer.current = setTimeout(search, query.trim() ? 200 : 0);
+    return () => {
+      clearTimeout(timer.current);
+      pending.current?.abort();
+    };
+  }, [authLoading, query, search, user?.id]);
 
   return {
     assets,

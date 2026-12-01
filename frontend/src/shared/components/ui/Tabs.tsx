@@ -8,7 +8,7 @@ interface TabsProps {
 
 export function Tabs({ tabs, activeKey, onChange }: TabsProps) {
   return (
-    <div className="border-b border-gray-200">
+    <div className="border-b border-slate-100">
       <nav className="-mb-px flex gap-6">
         {tabs.map((tab) => (
           <button
@@ -17,8 +17,8 @@ export function Tabs({ tabs, activeKey, onChange }: TabsProps) {
             className={clsx(
               "whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition-colors",
               activeKey === tab.key
-                ? "border-blue-600 text-blue-600"
-                : "border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700"
+                ? "border-teal text-teal"
+                : "border-transparent text-muted hover:border-slate-300 hover:text-ink"
             )}
           >
             {tab.label}

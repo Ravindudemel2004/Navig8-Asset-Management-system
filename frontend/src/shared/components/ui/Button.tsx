@@ -12,17 +12,17 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variants: Record<Variant, string> = {
-  primary: "bg-blue-600 hover:bg-blue-700 text-white shadow-sm",
-  secondary: "bg-white border border-gray-300 hover:bg-gray-50 text-gray-900 shadow-sm",
-  ghost: "hover:bg-gray-100 text-gray-700",
-  danger: "bg-red-600 hover:bg-red-700 text-white shadow-sm",
-  success: "bg-green-600 hover:bg-green-700 text-white shadow-sm",
+  primary: "bg-navy text-on-accent hover:bg-teal transition-colors shadow-sm",
+  secondary: "bg-card border border-slate-100 text-navy hover:bg-muted transition-colors shadow-sm",
+  ghost: "hover:bg-surface text-ink transition-colors",
+  danger: "bg-coral text-on-accent hover:bg-coral/90 transition-colors shadow-sm",
+  success: "bg-teal text-on-accent hover:bg-teal/90 transition-colors shadow-sm",
 };
 
 const sizes: Record<Size, string> = {
-  sm: "px-3 py-1.5 text-sm",
-  md: "px-4 py-2 text-base",
-  lg: "px-6 py-3 text-lg",
+  sm: "px-3 py-1.5 text-xs",
+  md: "px-4 py-2 text-sm",
+  lg: "px-6 py-3 text-base",
 };
 
 export function Button({
@@ -37,7 +37,7 @@ export function Button({
   return (
     <button
       className={clsx(
-        "inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-teal disabled:cursor-not-allowed disabled:opacity-50",
         variants[variant],
         sizes[size],
         className
@@ -46,7 +46,7 @@ export function Button({
       {...props}
     >
       {isLoading && (
-        <span className="mr-1 inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-r-transparent" />
+        <span className="mr-1 inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" />
       )}
       {children}
     </button>

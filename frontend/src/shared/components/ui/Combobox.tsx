@@ -32,10 +32,10 @@ export function Combobox({
 
   return (
     <div className={clsx("relative flex flex-col gap-1.5", className)}>
-      {label && <label className="text-sm font-medium text-gray-700">{label}</label>}
+      {label && <label className="text-sm font-medium text-ink">{label}</label>}
       <input
         type="text"
-        className="block w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+        className="block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-teal"
         placeholder={placeholder}
         value={open ? query : selected?.label ?? ""}
         onChange={(e) => {
@@ -46,14 +46,14 @@ export function Combobox({
         onBlur={() => setTimeout(() => setOpen(false), 150)}
       />
       {open && (
-        <ul className="absolute top-full z-10 mt-1 max-h-60 w-full overflow-auto rounded-md border border-gray-200 bg-white shadow-lg">
+        <ul className="absolute top-full z-10 mt-1 max-h-60 w-full overflow-auto rounded-md border border-slate-100 bg-card shadow-lg">
           {filtered.length === 0 ? (
-            <li className="px-3 py-2 text-sm text-gray-500">No results</li>
+            <li className="px-3 py-2 text-sm text-muted">No results</li>
           ) : (
             filtered.map((opt) => (
               <li
                 key={opt.value}
-                className="cursor-pointer px-3 py-2 text-sm hover:bg-gray-100"
+                className="cursor-pointer px-3 py-2 text-sm hover:bg-surface"
                 onClick={() => {
                   onChange(opt.value);
                   setQuery("");

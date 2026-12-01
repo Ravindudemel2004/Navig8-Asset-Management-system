@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.domain.asset_work import SUPPORTED_WORK
 from app.domain.entities.asset_type import AssetTypeDraft
 
 
@@ -59,7 +60,7 @@ class JsonSchemaMapper:
             "label": prop.get("description") or key,
             "data_type": data_type,
             "required": False,  # required is handled at AssetType level
-            "searchable": False,
+            "searchable": key == SUPPORTED_WORK,
             "unit": unit,
             "enum_values": enum_values,
             "help_text": prop.get("description"),

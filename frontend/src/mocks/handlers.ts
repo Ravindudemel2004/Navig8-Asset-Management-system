@@ -1,4 +1,6 @@
 import { http, HttpResponse } from "msw";
+import type { DashboardStats } from "../features/admin/models/types";
+import { SUPPORTED_WORK, supportedWorkTasks } from "../features/assets/models/supportedWork";
 
 const createdAt = "2026-01-01T00:00:00Z";
 
@@ -143,9 +145,32 @@ export const handlers = [
     return user ? HttpResponse.json(user) : unauthorized();
   }),
 
-  http.get("/api/v1/dashboard", ({ request }) => isAdmin(request)
-    ? HttpResponse.json({ assets: assets.length, pending: bookings.filter((b) => b.status === "PENDING").length, users: 2 })
-    : signedIn(request) ? forbidden() : unauthorized()),
+  http.get("/api/v1/dashboard", ({ request }) => {
+    if (!isAdmin(request)) return signedIn(request) ? forbidden() : unauthorized();
+    const bookingStatuses: Record<string, number> = {
+      PENDING: 0, NEGOTIATING: 0, APPROVED: 0, REJECTED: 0, CANCELLED: 0,
+    };
+    const requesters = new Map<string, DashboardStats["requesterBookings"][number]>();
+    for (const booking of bookings) {
+      bookingStatuses[booking.status] = (bookingStatuses[booking.status] ?? 0) + 1;
+      const user = [admin, student].find(account => account.id === booking.userId);
+      const row: DashboardStats["requesterBookings"][number] = requesters.get(booking.userId) ?? {
+        userId: booking.userId, email: user?.email ?? null, role: user?.roles[0] ?? null,
+        total: 0, statuses: {},
+      };
+      row.total += 1;
+      row.statuses[booking.status] = (row.statuses[booking.status] ?? 0) + 1;
+      requesters.set(booking.userId, row);
+    }
+    return HttpResponse.json({
+      assets: assets.length,
+      pending: bookingStatuses.PENDING,
+      users: 2,
+      totalBookings: bookings.length,
+      bookingStatuses,
+      requesterBookings: [...requesters.values()].sort((a, b) => b.total - a.total),
+    } satisfies DashboardStats);
+  }),
 
   http.get("/api/v1/users", ({ request }) => isAdmin(request)
     ? HttpResponse.json([admin, student])
@@ -190,7 +215,8 @@ export const handlers = [
 
   http.get("/api/v1/assets", ({ request }) => {
     const params = new URL(request.url).searchParams;
-    const query = (params.get("query") ?? "").toLowerCase();
+    const query = (params.get("query") ?? "").trim().toLowerCase();
+    const words = query.match(/[\p{L}\p{N}]+/gu) ?? [];
     const typeId = params.get("typeId") ?? "";
     const locationId = params.get("locationId") ?? "";
     const status = params.get("status") ?? "";
@@ -198,11 +224,18 @@ export const handlers = [
     const page = Math.max(1, Number(params.get("page")) || 1);
     const pageSize = Math.max(1, Math.min(200, Number(params.get("pageSize")) || 50));
     const matched = assets.filter((a) =>
-      a.name.toLowerCase().includes(query) &&
+      (isAdmin(request) || words.length === 0
+        ? a.name.toLowerCase().includes(query)
+        : words.every(word => a.name.toLowerCase().includes(word)
+          || supportedWorkTasks(a.attributes[SUPPORTED_WORK]).some(task => task.toLowerCase().includes(word)))) &&
       (!typeId || a.typeId === typeId) &&
       (!locationId || a.locationId === locationId) &&
       (!status || a.status === status) &&
       tagFilter.every((t) => a.tags.includes(t)),
+    ).sort((a, b) =>
+      Number(b.name.toLowerCase() === query) - Number(a.name.toLowerCase() === query)
+      || Number(b.name.toLowerCase().includes(query)) - Number(a.name.toLowerCase().includes(query))
+      || a.name.localeCompare(b.name)
     );
     return HttpResponse.json({
       assets: matched.slice((page - 1) * pageSize, page * pageSize),
@@ -233,6 +266,15 @@ export const handlers = [
     const data = await request.json() as Record<string, unknown>;
     assets[index] = { ...assets[index], ...data, updatedAt: new Date().toISOString() } as typeof assets[number];
     return HttpResponse.json(assets[index]);
+  }),
+
+  http.patch("/api/v1/assets/:id/supported-work", async ({ request, params }) => {
+    if (!isAdmin(request)) return signedIn(request) ? forbidden() : unauthorized();
+    const asset = assets.find(item => item.id === params.id);
+    if (!asset) return HttpResponse.json({ detail: "Asset not found" }, { status: 404 });
+    const { tasks } = await request.json() as { tasks: string[] };
+    asset.attributes = { ...asset.attributes, [SUPPORTED_WORK]: tasks };
+    return HttpResponse.json(asset);
   }),
 
   http.delete("/api/v1/assets/:id", ({ request, params }) => {

@@ -19,10 +19,10 @@ export function Stepper({ steps, currentStep }: StepperProps) {
                 className={clsx(
                   "flex h-8 w-8 items-center justify-center rounded-full text-sm font-medium",
                   isComplete
-                    ? "bg-green-500 text-white"
+                    ? "bg-teal text-on-accent"
                     : isCurrent
-                    ? "bg-blue-600 text-white"
-                    : "bg-gray-200 text-gray-600"
+                    ? "bg-navy text-on-accent"
+                    : "bg-surface text-muted"
                 )}
               >
                 {isComplete ? "✓" : index + 1}
@@ -30,7 +30,7 @@ export function Stepper({ steps, currentStep }: StepperProps) {
               <span
                 className={clsx(
                   "ml-2 text-sm font-medium",
-                  isCurrent ? "text-gray-900" : "text-gray-500"
+                  isCurrent ? "text-ink" : "text-muted"
                 )}
               >
                 {step}
@@ -40,7 +40,7 @@ export function Stepper({ steps, currentStep }: StepperProps) {
               <div
                 className={clsx(
                   "mx-4 h-0.5 flex-1",
-                  isComplete ? "bg-green-500" : "bg-gray-200"
+                  isComplete ? "bg-teal" : "bg-slate-100"
                 )}
               />
             )}

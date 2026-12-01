@@ -8,6 +8,7 @@ from pymongo import MongoClient
 from app.config.settings import settings
 from app.main import app
 from app.services.ai_service import AIService
+from app.services.validation_service import generate_json_schema, validate_and_enforce_schema
 
 
 def admin_headers(secret, audience="schema-generator"):
@@ -29,6 +30,21 @@ def test_generator_rejects_untrusted_requests(monkeypatch):
     assert client.get("/api/v1/proposals", headers=admin_headers(secret, "other-api")).status_code == 401
     assert client.get("/api/v1/proposals", headers=admin_headers("wrong-key")).status_code == 401
     assert client.get("/api/v1/generate/debug/routes", headers=admin_headers(secret)).status_code == 200
+
+
+def test_supported_work_is_required_and_preserves_model_suggestions():
+    for suggestions in ([], ["Inspect circuits", "inspect circuits", "Solder terminals"]):
+        result = validate_and_enforce_schema({"name": "Work bench", "fields": [], "supported_work": suggestions})
+        assert result["valid"]
+        # Admin review can send the generated fields back, including managed fields.
+        edited = validate_and_enforce_schema(result["schema"])
+        assert edited["valid"]
+        schema = generate_json_schema(edited["schema"])
+        work = schema["properties"]["supported_work"]
+        assert "supported_work" in schema["required"]
+        assert work["type"] == "array"
+        assert work["items"]["type"] == "string"
+        assert work.get("default", []) == (["Inspect circuits", "Solder terminals"] if suggestions else [])
 
 
 def test_approved_schema_export(monkeypatch):
@@ -54,6 +70,7 @@ def test_approved_schema_export(monkeypatch):
             schema_path = api + "/schemas/" + rows[0]["schema_id"]
             result = client.get(schema_path + "/export", headers=admin)
             assert result.json()["title"] == "Microscope"
+            assert "supported_work" in result.json()["required"]
             assert client.delete(schema_path).status_code == 401
             assert client.delete(schema_path, headers=admin).status_code == 204
             assert client.delete(schema_path, headers=admin).status_code == 204

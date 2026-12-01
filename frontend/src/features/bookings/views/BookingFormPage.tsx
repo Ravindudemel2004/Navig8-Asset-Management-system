@@ -20,10 +20,10 @@ export function BookingFormPage() {
 
   return (
     <div className="py-6 max-w-2xl space-y-6">
-      <h1 className="text-2xl font-bold text-gray-900">Request a Booking</h1>
-      <form onSubmit={handleSubmit} className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm space-y-4">
+      <h1 className="text-2xl font-bold text-ink">Request a Booking</h1>
+      <form onSubmit={handleSubmit} className="rounded-xl border border-slate-100 bg-card p-6 shadow-sm space-y-4">
         {error && (
-          <div className="rounded-md bg-red-50 p-3 text-sm text-red-600" role="alert">
+          <div className="rounded-md bg-danger-bg p-3 text-sm text-danger" role="alert">
             {error}
           </div>
         )}
@@ -45,7 +45,7 @@ export function BookingFormPage() {
           value={purpose}
           onChange={(e) => setPurpose(e.target.value)}
         />
-        <Button type="submit" isLoading={isLoading}>
+        <Button type="submit" className="w-full" isLoading={isLoading}>
           Submit request
         </Button>
       </form>

@@ -2,14 +2,22 @@ import { useAssetTypesViewModel } from "../viewmodels/useAssetTypesViewModel";
 import { CreateRecordForm } from "./CreateRecordForm";
 import { useAssetManagementViewModel } from "../viewmodels/useAssetManagementViewModel";
 import { EmptyState } from "../../../shared/components/ui/EmptyState";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Input } from "../../../shared/components/ui/Input";
 import { Button } from "../../../shared/components/ui/Button";
 import { Select } from "../../../shared/components/ui/Select";
 import { DynamicAttributeForm, readAttributeValues } from "../../../shared/components/DynamicAttributeForm";
-import { uploadAssetPhoto } from "../../assets/models/client";
+import { SupportedWorkInput } from "../../../shared/components/SupportedWorkInput";
+import { Modal, ModalHeader } from "../../../shared/components/ui/Modal";
+import { readSupportedWork, SUPPORTED_WORK } from "../../assets/models/supportedWork";
+import { updateAssetSupportedWork, uploadAssetPhoto } from "../../assets/models/client";
+import type { Asset, AttributeDefinition } from "../../assets/models/types";
 import { showToast } from "../../../shared/components/ui/Toast";
+
+const optionalWork: AttributeDefinition = {
+  key: SUPPORTED_WORK, label: "Supported work", type: "array", required: false,
+};
 
 export function AssetManagementPage() {
   const { assets, loading, error, reload, remove } = useAssetManagementViewModel();
@@ -18,12 +26,40 @@ export function AssetManagementPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedType = assetTypes.find(type => type.id === searchParams.get("typeId"));
   const attributes = selectedType?.attributes.filter(attribute => !attribute.managed) ?? [];
+  if (selectedType && !attributes.some(attribute => attribute.key === SUPPORTED_WORK)) {
+    attributes.push(optionalWork);
+  }
 
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [editingWork, setEditingWork] = useState<Asset | null>(null);
+  const [savingWork, setSavingWork] = useState(false);
+  const [workError, setWorkError] = useState<string | null>(null);
 
   if (loading) return <div className="py-12 text-center">Loading...</div>;
   if (error) return <div className="py-12 text-center text-red-600">{error}</div>;
+
+  const closeWorkEditor = () => {
+    if (!savingWork) setEditingWork(null);
+  };
+
+  const saveWork = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editingWork || savingWork) return;
+    setSavingWork(true);
+    setWorkError(null);
+    try {
+      const form = new FormData(event.currentTarget);
+      await updateAssetSupportedWork(editingWork.id, readSupportedWork(form.get("tasks")));
+      setEditingWork(null);
+      await reload();
+      showToast("Supported work saved", "success");
+    } catch (err) {
+      setWorkError(err instanceof Error ? err.message : "Unable to save supported work");
+    } finally {
+      setSavingWork(false);
+    }
+  };
 
   const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -145,7 +181,7 @@ export function AssetManagementPage() {
               {assets.map(r => (
                 <li
                   key={r.id}
-                  className="flex items-center justify-between gap-4 py-2"
+                  className="flex flex-wrap items-center justify-between gap-4 py-2"
                 >
                   <span>{r.name} ({r.status})</span>
                   {r.photoUrl && (
@@ -155,6 +191,12 @@ export function AssetManagementPage() {
                       className="max-w-xs max-h-24 rounded"
                     />
                   )}
+                  <Button variant="secondary" size="sm" onClick={() => {
+                    setWorkError(null);
+                    setEditingWork(r);
+                  }}>
+                    Edit supported work
+                  </Button>
                   <button
                     className="text-xs text-red-500 underline"
                     onClick={() => {
@@ -169,6 +211,20 @@ export function AssetManagementPage() {
           </div>
         )}
       </div>
+      {editingWork && (
+        <Modal isOpen onClose={closeWorkEditor}>
+          <ModalHeader title={`Supported work for ${editingWork.name}`} onClose={closeWorkEditor} />
+          <form onSubmit={saveWork} className="space-y-4">
+            <SupportedWorkInput
+              id="edit-supported-work"
+              name="tasks"
+              value={editingWork.attributes[SUPPORTED_WORK]}
+            />
+            {workError && <p role="alert" className="text-sm text-danger">{workError}</p>}
+            <Button type="submit" isLoading={savingWork}>Save supported work</Button>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }

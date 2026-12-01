@@ -9,6 +9,7 @@ class SchemaValidationError(Exception):
 
 
 SUPPORTED_TYPES = {"string", "integer", "number", "boolean", "date", "array", "object"}
+SUPPORTED_WORK = "supported_work"
 
 MANDATORY_FIELDS = {
     "property_id": PropertySchemaField(
@@ -30,7 +31,42 @@ MANDATORY_FIELDS = {
         description="Location of the property",
         required=True,
     ),
+    SUPPORTED_WORK: PropertySchemaField(
+        name=SUPPORTED_WORK,
+        type="array",
+        description="Supported work",
+        required=True,
+        constraints={"minItems": 1, "maxItems": 40, "items": {"type": "string", "minLength": 1, "maxLength": 160}},
+    ),
 }
+
+
+def supported_work_suggestions(schema: Dict[str, Any]) -> List[str]:
+    value = schema.get(SUPPORTED_WORK)
+    if value is None:
+        field = next(
+            (field for field in schema.get("fields", []) if field.get("name") == SUPPORTED_WORK),
+            {},
+        )
+        value = field.get("default", field.get("example"))
+    if value is None:
+        value = (schema.get("json_schema") or {}).get("properties", {}).get(SUPPORTED_WORK, {}).get("default")
+    if not isinstance(value, list):
+        return []
+    tasks: dict[str, str] = {}
+    for item in value:
+        if isinstance(item, str) and (task := " ".join(item.split())) and len(task) <= 160:
+            tasks.setdefault(task.casefold(), task)
+        if len(tasks) == 40:
+            break
+    return list(tasks.values())
+
+
+def supported_work_field(tasks: List[str]) -> Dict[str, Any]:
+    field = MANDATORY_FIELDS[SUPPORTED_WORK].model_dump()
+    if tasks:
+        field["default"] = tasks
+    return field
 
 
 def validate_field_name(name: str, existing_names: Set[str]) -> List[str]:
@@ -125,12 +161,18 @@ def validate_and_enforce_schema(schema: Dict[str, Any]) -> Dict[str, Any]:
         return {"valid": False, "errors": errors}
 
     fields = schema.get("fields", [])
-    errors.extend(validate_schema_fields(fields))
+    custom_fields = [field for field in fields if field.get("name") not in MANDATORY_FIELDS]
+    errors.extend(validate_schema_fields(custom_fields))
 
     if errors:
         return {"valid": False, "errors": errors}
 
-    schema["fields"] = enforce_mandatory_fields(fields)
+    tasks = supported_work_suggestions(schema)
+    schema.pop(SUPPORTED_WORK, None)
+    schema["fields"] = [
+        supported_work_field(tasks) if field["name"] == SUPPORTED_WORK else field
+        for field in enforce_mandatory_fields(custom_fields)
+    ]
 
     return {"valid": True, "schema": schema, "errors": []}
 
@@ -147,6 +189,8 @@ def generate_json_schema(schema_def: Dict[str, Any]) -> Dict[str, Any]:
             field_schema["unit"] = field["unit"]
         if field.get("example"):
             field_schema["example"] = field["example"]
+        if "default" in field:
+            field_schema["default"] = field["default"]
 
         constraints = field.get("constraints", {})
         for key, value in constraints.items():
@@ -174,6 +218,21 @@ def generate_json_schema(schema_def: Dict[str, Any]) -> Dict[str, Any]:
         "required": required,
         "additionalProperties": False,
     }
+
+
+def ensure_supported_work(schema: Dict[str, Any]) -> Dict[str, Any]:
+    """Add the work field when serving older approved schema snapshots."""
+    field = supported_work_field(supported_work_suggestions(schema))
+    fields = [item for item in schema.get("fields", []) if item.get("name") != SUPPORTED_WORK]
+    updated = {**schema, "fields": [*fields, field]}
+    json_schema = schema.get("json_schema") or generate_json_schema(updated)
+    work_property = generate_json_schema({"fields": [field]})["properties"][SUPPORTED_WORK]
+    updated["json_schema"] = {
+        **json_schema,
+        "properties": {**json_schema.get("properties", {}), SUPPORTED_WORK: work_property},
+        "required": list(dict.fromkeys([*json_schema.get("required", []), SUPPORTED_WORK])),
+    }
+    return updated
 
 
 __all__ = [

@@ -8,8 +8,7 @@ from app.config.settings import settings
 from app.services.validation_service import (
     validate_and_enforce_schema,
     generate_json_schema,
-    SUPPORTED_TYPES,
-    MANDATORY_FIELDS,
+    supported_work_suggestions,
 )
 
 logger = logging.getLogger(__name__)
@@ -23,10 +22,11 @@ Given a property name (e.g., "Industrial Air Compressor", "Electric Motor", "Wat
 The schema must include relevant attributes with appropriate data types, descriptions, validation constraints, and units where applicable.
 
 Follow these rules strictly:
-1. DO NOT include these three mandatory fields in your response - they are system-managed and will be added automatically:
+1. DO NOT include these four system-managed fields in the fields array:
    - property_id: string, system-managed unique identifier
    - name: string, the property name
    - location: string, the property location
+   - supported_work: added automatically from the top-level supported_work list
 
 2. Generate additional relevant fields based on the property type. For example:
    - Industrial Air Compressor: manufacturer, model, compressor_type, power_rating, pressure_capacity, air_flow_rate, voltage, serial_number, installation_date, maintenance_interval
@@ -49,12 +49,16 @@ Follow these rules strictly:
    - unit: unit of measurement where applicable (e.g., "kW", "bar", "L/min", "V", "A", "RPM")
    - example: example value where helpful
 
-5. Make fields required only when genuinely mandatory for the property type
+5. Make fields required only when genuinely mandatory for the property type.
+   In the top-level supported_work list, provide 3–8 short, concrete tasks users could search for
+   to find this asset model. Use task phrases such as "drain standing water" or "test water flow",
+   and avoid vague descriptions or capabilities the model does not support.
 
 6. Return ONLY valid JSON matching this structure:
 {
   "name": "Property Type Name",
   "description": "Description of what this schema represents",
+  "supported_work": ["task phrase"],
   "fields": [
     {"name": "field_name", "type": "string", "description": "...", "required": true, "constraints": {"minLength": 1, "maxLength": 100}, "unit": null, "example": "..."}
   ]
@@ -151,11 +155,13 @@ class AIService:
 Current schema fields:
 {fields_summary}
 
-Mandatory fields (property_id, name, location) are system-managed and must NOT be modified.
+Do not include property_id, name, location, or supported_work in the fields array.
+Return a top-level supported_work list of concrete tasks, preserving relevant earlier suggestions:
+{json.dumps(supported_work_suggestions(current_schema))}
 
 Revision instruction: {revision_instruction}
 
-Return the COMPLETE revised schema with all fields (mandatory + AI-generated) in the same JSON format as the original generation. Do not return only the changes."""
+Return the complete revised schema in the original JSON format. Do not return only the changes."""
 
         user_prompt = f"Revise the schema for: {current_schema.get('name', 'Property')}"
 
@@ -172,7 +178,8 @@ Return the COMPLETE revised schema with all fields (mandatory + AI-generated) in
             raise ValueError(f"AI returned invalid JSON: {str(e)}")
 
         schema_data["fields"] = schema_data.get("fields", [])
-
+        if not supported_work_suggestions(schema_data):
+            schema_data["supported_work"] = supported_work_suggestions(current_schema)
         validation_result = validate_and_enforce_schema(schema_data)
 
         if not validation_result["valid"]:

@@ -9,10 +9,10 @@ interface ToastProps {
 
 export function Toast({ message, type = "info", onClose }: ToastProps) {
   const typeClasses = {
-    success: "bg-green-500",
-    error: "bg-red-500",
-    warning: "bg-yellow-500",
-    info: "bg-blue-500",
+    success: "bg-teal text-on-accent",
+    error: "bg-coral text-on-accent",
+    warning: "bg-saffron text-ink",
+    info: "bg-navy text-on-accent",
   };
 
   return (

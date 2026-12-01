@@ -17,17 +17,28 @@ const statuses = [
   ["maintenance", "warning", Wrench],
   ["rejected", "danger", CircleX],
 ] as const;
+const motionTokens = {
+  fast: 120,
+  base: 200,
+  slow: 320,
+  slower: 500,
+  easeStandard: "cubic-bezier(0.2, 0, 0, 1)",
+  easeEmphasized: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+  easeDecelerate: "cubic-bezier(0.05, 0.7, 0.1, 1)",
+};
 export default function FoundationPage() {
   const mode = useTheme();
   return (
     <div className="foundation">
       <header>
         <div className="foundation-bar">
-          <span className="wordmark">
-            <BookOpen />
-            {t("brand")}
-          </span>
-          <span className="guide">{t("guide")}</span>
+          <div className="foundation-bar-left">
+            <span className="wordmark">
+              <BookOpen />
+              {t("brand")}
+            </span>
+            <span className="guide">{t("guide")}</span>
+          </div>
           <div className="mode-picker" role="group" aria-label={t("appearance")}>
             {modes.map((m) => {
               const Icon = icons[m];
@@ -62,6 +73,18 @@ export default function FoundationPage() {
                 <div style={{ background: `var(--${token})` }} />
                 <strong>{t(name)}</strong>
                 <code>{token}</code>
+              </div>
+            ))}
+          </div>
+        </section>
+        <section>
+          <h2>{t("motion")}</h2>
+          <div className="swatches">
+            {Object.entries(motionTokens).map(([key, value]) => (
+              <div key={key} className="swatch">
+                <div style={{ background: "var(--navy-50)", height: "64px" }} />
+                <strong>{t(key)}</strong>
+                <code>{value as string}</code>
               </div>
             ))}
           </div>

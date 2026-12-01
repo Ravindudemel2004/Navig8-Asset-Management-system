@@ -30,11 +30,10 @@ export function CreateRecordForm({ label, endpoint, reload, children, fields }: 
       setSaving(false);
     }
   }
-  return <form onSubmit={submit} className="space-y-4 rounded border bg-white p-4">
+  return <form onSubmit={submit} className="space-y-4 rounded-xl border border-slate-100 bg-card p-4 shadow-sm">
     <Input id="record-name" label={label + " name"} name="name" required maxLength={200} />
     {children}
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     <Button type="submit" isLoading={saving}>Add {label.toLowerCase()}</Button>
   </form>;
 }
-

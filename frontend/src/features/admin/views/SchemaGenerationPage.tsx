@@ -4,6 +4,7 @@ import { EmptyState } from "../../../shared/components/ui/EmptyState";
 import { Button } from "../../../shared/components/ui/Button";
 import { Input } from "../../../shared/components/ui/Input";
 import { RemoveApprovedSchemaButton } from "./RemoveApprovedSchemaButton";
+import { FileCode } from "lucide-react";
 
 export function SchemaGenerationPage() {
   const [editMode, setEditMode] = useState<"edit" | "revise" | null>(null);
@@ -32,13 +33,16 @@ export function SchemaGenerationPage() {
 
   return (
     <div className="py-6 space-y-6">
-      <h1 className="text-2xl font-bold text-gray-900">Schema Generation</h1>
+      <div className="flex items-center gap-3">
+        <FileCode className="h-6 w-6 text-muted" />
+        <h1 className="text-2xl font-bold text-ink">Schema Generation</h1>
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="space-y-6">
-          <div className="rounded-lg border border-gray-200 p-4">
-            <h2 className="mb-4 text-lg font-semibold text-gray-900">Generate New Schema</h2>
-            <p className="mb-4 text-sm text-gray-500">
+          <div className="rounded-xl border border-slate-100 bg-card p-4 shadow-sm">
+            <h2 className="mb-4 text-lg font-semibold text-ink">Generate New Schema</h2>
+            <p className="mb-4 text-sm text-muted">
               Enter an asset name (e.g., "water dispenser", "projector", "lab bench") and AI will
               generate a JSON schema proposal.
             </p>
@@ -65,12 +69,12 @@ export function SchemaGenerationPage() {
             </div>
           </div>
 
-          <div className="rounded-lg border border-gray-200 p-4">
-            <h2 className="mb-4 text-lg font-semibold text-gray-900">Pending Proposals</h2>
+          <div className="rounded-xl border border-slate-100 bg-card p-4 shadow-sm">
+            <h2 className="mb-4 text-lg font-semibold text-ink">Pending Proposals</h2>
             {proposals.length === 0 ? (
               <EmptyState title="No proposals yet" description="Generate a schema to get started." />
             ) : (
-              <ul className="divide-y divide-gray-200 max-h-96 overflow-y-auto">
+              <ul className="divide-y divide-slate-100 max-h-96 overflow-y-auto">
                 {proposals
                   .filter((p) => p.status === "PENDING_APPROVAL")
                   .map((p) => (
@@ -78,13 +82,13 @@ export function SchemaGenerationPage() {
                       key={p.proposal_id}
                       className={`flex items-center justify-between px-4 py-3 ${
                         pending?.proposal_id === p.proposal_id
-                          ? "bg-blue-50 border-l-4 border-blue-500"
+                          ? "bg-info-bg border-l-4 border-info"
                           : ""
                       }`}
                     >
                       <div>
-                        <span className="text-sm font-medium text-gray-900">{p.property_name}</span>
-                        <div className="text-xs text-gray-500 mt-0.5">
+                        <span className="text-sm font-medium text-ink">{p.property_name}</span>
+                        <div className="text-xs text-muted mt-0.5">
                           {p.ai_provider} / {p.ai_model}
                         </div>
                       </div>
@@ -108,34 +112,34 @@ export function SchemaGenerationPage() {
 
         <div className="space-y-6">
           {(pending || generated) && (
-            <div className="rounded-lg border border-gray-200 p-4">
-              <h2 className="mb-3 text-lg font-semibold text-gray-900">
+            <div className="rounded-xl border border-slate-100 bg-card p-4 shadow-sm">
+              <h2 className="mb-3 text-lg font-semibold text-ink">
                 {pending ? "Selected Proposal" : "Generated Schema"}
               </h2>
               <div className="space-y-2 text-sm">
                 <p>
-                  <span className="font-medium text-gray-700">Asset: </span>
+                  <span className="font-medium text-ink">Asset: </span>
                   {pending?.property_name ?? "—"}
                 </p>
                 <p>
-                  <span className="font-medium text-gray-700">AI Provider: </span>
+                  <span className="font-medium text-ink">AI Provider: </span>
                   {pending?.ai_provider ?? String(generated?.schema?.ai_provider ?? "—")}
                 </p>
                 <p>
-                  <span className="font-medium text-gray-700">AI Model: </span>
+                  <span className="font-medium text-ink">AI Model: </span>
                   {pending?.ai_model ?? String(generated?.schema?.ai_model ?? "—")}
                 </p>
                 <p>
-                  <span className="font-medium text-gray-700">Status: </span>
+                  <span className="font-medium text-ink">Status: </span>
                   <span
                     className={`ml-1 px-2 py-0.5 rounded text-xs font-medium ${
                       pending?.status === "APPROVED"
-                        ? "bg-green-100 text-green-800"
+                        ? "bg-success-bg text-success"
                         : pending?.status === "REJECTED"
-                        ? "bg-red-100 text-red-800"
+                        ? "bg-danger-bg text-danger"
                         : pending?.status === "PENDING_APPROVAL"
-                        ? "bg-yellow-100 text-yellow-800"
-                        : "bg-gray-100 text-gray-800"
+                        ? "bg-warning-bg text-warning"
+                        : "bg-surface text-ink"
                     }`}
                   >
                     {pending?.status ?? generated?.status ?? "GENERATED"}
@@ -144,10 +148,10 @@ export function SchemaGenerationPage() {
               </div>
 
               <details className="mt-4">
-                <summary className="cursor-pointer text-sm font-medium text-gray-700">
+                <summary className="cursor-pointer text-sm font-medium text-muted">
                   View full schema JSON
                 </summary>
-                <pre className="mt-2 text-xs bg-gray-100 p-3 rounded overflow-auto max-h-64">
+                <pre className="mt-2 text-xs bg-surface p-3 rounded overflow-auto max-h-64 text-ink">
                   {JSON.stringify(
                     pending?.schema_definition ?? generated?.schema,
                     null,
@@ -161,12 +165,12 @@ export function SchemaGenerationPage() {
                   event.preventDefault();
                   if (await saveProposal(draft, editMode)) setEditMode(null);
                 }}>
-                  <label htmlFor="proposal-draft" className="block text-sm font-medium">
+                  <label htmlFor="proposal-draft" className="block text-sm font-medium text-ink">
                     {editMode === "edit" ? "Schema JSON" : "Revision instructions"}
                   </label>
                   <textarea
                     id="proposal-draft"
-                    className="w-full rounded border border-gray-300 p-2 text-sm"
+                    className="w-full rounded border border-slate-300 p-2 text-sm text-ink"
                     rows={editMode === "edit" ? 12 : 3}
                     value={draft}
                     maxLength={editMode === "revise" ? 1000 : undefined}
@@ -218,7 +222,7 @@ export function SchemaGenerationPage() {
                   </>
                 )}
                 {pending?.status === "REJECTED" && (
-                  <span className="self-center text-sm text-red-600">
+                  <span className="self-center text-sm text-danger">
                     Proposal was rejected.
                   </span>
                 )}
@@ -226,15 +230,15 @@ export function SchemaGenerationPage() {
             </div>
           )}
 
-          <div className="rounded-lg border border-gray-200 p-4">
-            <h2 className="mb-4 text-lg font-semibold text-gray-900">Approved Schemas</h2>
-            <ul className="divide-y divide-gray-200">
+          <div className="rounded-xl border border-slate-100 bg-card p-4 shadow-sm">
+            <h2 className="mb-4 text-lg font-semibold text-ink">Approved Schemas</h2>
+            <ul className="divide-y divide-slate-100">
               {approvedSchemas.map((schema) => (
                   <li
                     key={schema.id}
                     className="flex items-center justify-between px-4 py-3"
                   >
-                    <span className="text-sm text-gray-900">{schema.title}</span>
+                    <span className="text-sm text-ink">{schema.title}</span>
                     <div className="flex flex-wrap gap-2">
                       <Button variant="primary" size="sm" isLoading={importing} onClick={() => runImport(schema.id)}>
                         Import
@@ -244,7 +248,7 @@ export function SchemaGenerationPage() {
                   </li>
                 ))}
               {approvedSchemas.length === 0 && (
-                <li className="py-4 text-center text-sm text-gray-500">
+                <li className="py-4 text-center text-sm text-muted">
                   No approved schemas to import.
                 </li>
               )}
@@ -254,7 +258,7 @@ export function SchemaGenerationPage() {
       </div>
 
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-700 text-sm">
+        <div className="rounded-xl border border-danger-bg bg-danger-bg p-4 text-danger text-sm">
           {error}
         </div>
       )}

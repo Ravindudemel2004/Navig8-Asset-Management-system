@@ -110,6 +110,44 @@ def test_catalogue_booking_lifecycle(platform: TestClient) -> None:
     assert platform.post(path + "/cancel", headers=student).json()["status"] == "CANCELLED"
     assert platform.post(api + "/bookings", headers=student, json=slot).status_code == 201
 
+    second = {"email": "classmate@example.edu", "password": "example-password"}
+    assert platform.post(api + "/auth/register", json=second).status_code == 201
+    other_login = platform.post(api + "/auth/login", json=second).json()
+    other_student = {"Authorization": "Bearer " + other_login["token"]}
+    other_slot = slot | {
+        "start": (start + timedelta(days=1)).isoformat(),
+        "end": (start + timedelta(days=1, hours=1)).isoformat(),
+    }
+    other_booking = platform.post(api + "/bookings", headers=other_student, json=other_slot)
+    assert other_booking.status_code == 201, other_booking.text
+    assert (
+        platform.post(
+            api + f"/bookings/{other_booking.json()['id']}/decision",
+            headers=admin,
+            json={"decision": "APPROVE"},
+        ).status_code
+        == 200
+    )
+
+    dashboard = platform.get(api + "/dashboard", headers=admin)
+    assert dashboard.status_code == 200, dashboard.text
+    summary = dashboard.json()
+    assert summary["pending"] == 1
+    assert summary["totalBookings"] == 3
+    assert summary["bookingStatuses"] == {
+        "PENDING": 1,
+        "NEGOTIATING": 0,
+        "APPROVED": 1,
+        "REJECTED": 0,
+        "CANCELLED": 1,
+    }
+    first, next_requester = summary["requesterBookings"]
+    assert (first["email"], first["role"], first["total"]) == (account["email"], "student", 2)
+    assert first["statuses"] == {"PENDING": 1, "CANCELLED": 1}
+    assert next_requester["email"] == second["email"]
+    assert next_requester["statuses"] == {"APPROVED": 1}
+    assert platform.get(api + "/dashboard", headers=student).status_code == 403
+
 
 def test_only_unused_asset_types_can_be_removed(platform: TestClient) -> None:
     admin = {"Authorization": "Bearer " + create_access_token("admin", roles=["admin"])}
@@ -143,6 +181,50 @@ def test_only_unused_asset_types_can_be_removed(platform: TestClient) -> None:
     assert platform.get(type_url).status_code == 404
 
 
+def test_public_search_supports_names_and_work(platform: TestClient) -> None:
+    admin = {"Authorization": "Bearer " + create_access_token("admin", roles=["admin"])}
+    student = {"Authorization": "Bearer " + create_access_token("student", roles=["student"])}
+    kind = platform.post("/api/v1/asset-types", headers=admin, json={"name": "Equipment"})
+    type_id = kind.json()["id"]
+    for name, attributes in [
+        ("Flow bench", {"supported_work": ["Pump calibration"], "notes": "Keep this note"}),
+        ("Pump calibration", {}),
+        ("Water pump", {"notes": "Pump calibration"}),
+    ]:
+        response = platform.post(
+            "/api/v1/assets",
+            headers=admin,
+            json={"name": name, "typeId": type_id, "attributes": attributes},
+        )
+        assert response.status_code == 201, response.text
+        if name == "Flow bench":
+            key = response.json()["id"]
+
+    def names(query: str, headers: dict[str, str]) -> list[str]:
+        result = platform.get("/api/v1/assets", headers=headers, params={"query": query})
+        assert result.status_code == 200, result.text
+        return [row["name"] for row in result.json()["assets"]]
+
+    assert names("pump calibration", student) == ["Pump calibration", "Flow bench"]
+    assert names("FLOW-calib", student) == ["Flow bench"]
+    assert names("pump calibration", admin) == ["Pump calibration"]
+    assert names("unknown task", student) == []
+    endpoint = f"/api/v1/assets/{key}/supported-work"
+    assert (
+        platform.patch(endpoint, headers=student, json={"tasks": ["Drain water"]}).status_code
+        == 403
+    )
+    updated = platform.patch(
+        endpoint, headers=admin, json={"tasks": [" Drain  water ", "drain water"]}
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["attributes"] == {
+        "notes": "Keep this note",
+        "supported_work": ["Drain water"],
+    }
+    assert names("DRAIN water", student) == ["Flow bench"]
+
+
 def test_schema_import_validates_assets(
     platform: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -155,8 +237,9 @@ def test_schema_import_validates_assets(
                 "magnification": {"type": "integer"},
                 "property_id": {"type": "string"},
                 "name": {"type": "string"},
+                "supported_work": {"type": "array", "default": ["Inspect microscope slides"]},
             },
-            "required": ["magnification", "property_id", "name"],
+            "required": ["magnification", "property_id", "name", "supported_work"],
         }
 
     monkeypatch.setattr(HttpSchemaGeneratorGateway, "export_schema", export)
@@ -170,6 +253,8 @@ def test_schema_import_validates_assets(
     types = platform.get("/api/v1/asset-types").json()
     assert len(types) == 1
     assert {a["key"] for a in types[0]["attributes"] if a["managed"]} == {"property_id", "name"}
+    work = next(a for a in types[0]["attributes"] if a["key"] == "supported_work")
+    assert work["default"] == ["Inspect microscope slides"]
     asset: dict[str, Any] = {"name": "Scope", "typeId": response.json()["assetTypeId"]}
     assert platform.post("/api/v1/assets", json=asset, headers=admin).status_code == 422
     asset["attributes"] = {"magnification": 100}
@@ -180,6 +265,7 @@ def test_schema_import_validates_assets(
         "magnification": 100,
         "property_id": record["id"],
         "name": "Scope",
+        "supported_work": ["Inspect microscope slides"],
     }
     updated = platform.patch(
         f"/api/v1/assets/{record['id']}", json={"name": "Scope 2"}, headers=admin

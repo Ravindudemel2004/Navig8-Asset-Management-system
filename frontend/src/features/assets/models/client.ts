@@ -2,9 +2,10 @@ import { get, post, patch, del, postMultipart } from "../../../shared/api/httpCl
 import type { Asset, AssetType, AssetSearchQuery, PaginatedResponse } from "./types";
 
 export async function searchAssets(
-  query: AssetSearchQuery
+  query: AssetSearchQuery,
+  signal?: AbortSignal,
 ): Promise<PaginatedResponse<Asset>> {
-  return get<PaginatedResponse<Asset>>("/api/v1/assets", { params: query });
+  return get<PaginatedResponse<Asset>>("/api/v1/assets", { params: query, signal });
 }
 
 export async function getAsset(id: string): Promise<Asset> {
@@ -28,6 +29,10 @@ export async function updateAsset(
   data: Partial<Omit<Asset, "id" | "createdAt" | "updatedAt">>
 ): Promise<Asset> {
   return patch<Asset>(`/api/v1/assets/${id}`, data);
+}
+
+export function updateAssetSupportedWork(id: string, tasks: string[]): Promise<Asset> {
+  return patch<Asset>(`/api/v1/assets/${encodeURIComponent(id)}/supported-work`, { tasks });
 }
 
 export async function deleteAsset(id: string): Promise<void> {

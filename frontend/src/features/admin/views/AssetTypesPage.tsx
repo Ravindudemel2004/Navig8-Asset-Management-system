@@ -13,8 +13,8 @@ export function AssetTypesPage() {
   const [removing, setRemoving] = useState<string | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
 
-  if (loading) return <div className="py-12 text-center">Loading...</div>;
-  if (error) return <div className="py-12 text-center text-red-600">{error}</div>;
+  if (loading) return <div className="py-12 text-center text-muted">Loading...</div>;
+  if (error) return <div className="py-12 text-center text-danger">{error}</div>;
 
   const confirmRemoval = async () => {
     if (!selected || removing) return;
@@ -33,16 +33,19 @@ export function AssetTypesPage() {
 
   return (
     <div className="py-6 space-y-6">
-      <h1 className="text-2xl font-bold text-gray-900">Asset Types</h1>
+      <div className="flex items-center gap-3">
+        <Asset className="h-6 w-6 text-muted" />
+        <h1 className="text-2xl font-bold text-ink">Asset Types</h1>
+      </div>
       <CreateRecordForm label="Asset type" endpoint="/api/v1/asset-types" reload={reload} fields={f => ({bookable: f.has("bookable")})}><label><input type="checkbox" name="bookable" defaultChecked /> Accept bookings</label></CreateRecordForm>
       {assetTypes.length === 0 ? (
         <EmptyState title="No asset types" description="Create an asset type to get started." />
       ) : (
-        <div className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
-          <ul className="divide-y divide-gray-200">
+        <div className="rounded-xl border border-slate-100 bg-card overflow-hidden">
+          <ul className="divide-y divide-slate-100">
             {assetTypes.map(type => (
-              <li key={type.id} className="flex items-center justify-between gap-4 py-3">
-                <span>{type.name}</span>
+              <li key={type.id} className="flex items-center justify-between gap-4 py-4 px-6">
+                <span className="text-ink">{type.name}</span>
                 <Button size="sm" variant="danger" disabled={removing !== null}
                   isLoading={removing === type.id} onClick={() => setSelected(type)}>
                   Remove
@@ -52,7 +55,7 @@ export function AssetTypesPage() {
           </ul>
         </div>
       )}
-      {removeError && <p role="alert" className="text-sm text-red-700">{removeError}</p>}
+      {removeError && <p role="alert" className="text-sm text-danger">{removeError}</p>}
       <ConfirmDialog
         isOpen={selected !== null}
         title="Remove asset type?"

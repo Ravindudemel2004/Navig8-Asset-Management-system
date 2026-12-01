@@ -60,3 +60,18 @@ export interface AssetPhoto {
   fileName: string;
   uploadedAt: string;
 }
+
+export interface DashboardStats {
+  assets: number;
+  pending: number;
+  users: number;
+  totalBookings: number;
+  bookingStatuses: Record<string, number>;
+  requesterBookings: {
+    userId: string;
+    email: string | null;
+    role: string | null;
+    total: number;
+    statuses: Record<string, number>;
+  }[];
+}

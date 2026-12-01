@@ -1,4 +1,6 @@
 import type { AttributeDefinition, AttributeValue } from "../../features/assets/models/types";
+import { readSupportedWork, SUPPORTED_WORK } from "../../features/assets/models/supportedWork";
+import { SupportedWorkInput } from "./SupportedWorkInput";
 import { Input } from "./ui/Input";
 import { Select } from "./ui/Select";
 
@@ -7,6 +9,9 @@ const fieldName = (key: string) => `attribute:${key}`;
 export function readAttributeValues(form: FormData, attributes: AttributeDefinition[]): AttributeValue {
   const entries = attributes.flatMap((attribute): [string, unknown][] => {
     const raw = form.get(fieldName(attribute.key));
+    if (attribute.key === SUPPORTED_WORK) {
+      return [[attribute.key, readSupportedWork(raw)]];
+    }
     if (typeof raw !== "string" || raw === "") return [];
 
     let value: unknown = raw;
@@ -46,6 +51,17 @@ export function DynamicAttributeForm({ attributes }: { attributes: AttributeDefi
           label: attribute.unit ? `${attribute.label} (${attribute.unit})` : attribute.label,
           required: attribute.required,
         };
+        if (attribute.key === SUPPORTED_WORK) {
+          return (
+            <SupportedWorkInput
+              key={attribute.key}
+              id={props.id}
+              name={props.name}
+              required={attribute.required}
+              value={attribute.default}
+            />
+          );
+        }
         if (attribute.type === "boolean") {
           return (
             <Select key={attribute.key} {...props}>

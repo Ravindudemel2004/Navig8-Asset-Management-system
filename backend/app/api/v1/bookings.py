@@ -3,13 +3,14 @@ from typing import Any, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException
-from pydantic import AwareDatetime, BaseModel
+from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy import Select, func, select
 
 from app.api.v1.storage import Admin, Database, Member, commit, required
 from app.infrastructure.db.models import AssetOrm, AssetTypeOrm, BookingOrm, LocationOrm, UserOrm
 
 router = APIRouter(tags=["Bookings"])
+BOOKING_STATUSES = ("PENDING", "NEGOTIATING", "APPROVED", "REJECTED", "CANCELLED")
 
 
 class RequestSlot(BaseModel):
@@ -23,6 +24,23 @@ class Decision(BaseModel):
     decision: Literal["APPROVE", "REJECT", "NEGOTIATE"]
     proposedStart: AwareDatetime | None = None
     proposedEnd: AwareDatetime | None = None
+
+
+class RequesterBookingStats(BaseModel):
+    userId: str
+    email: str | None
+    role: str | None
+    total: int = 0
+    statuses: dict[str, int] = Field(default_factory=dict)
+
+
+class DashboardStats(BaseModel):
+    assets: int
+    pending: int
+    users: int
+    totalBookings: int
+    bookingStatuses: dict[str, int]
+    requesterBookings: list[RequesterBookingStats]
 
 
 async def check_slot(
@@ -182,12 +200,36 @@ async def report(
 
 
 @router.get("/dashboard")
-async def dashboard(db: Database, admin: Admin) -> dict[str, int]:
-    return {
-        "assets": await db.scalar(select(func.count()).select_from(AssetOrm)) or 0,
-        "pending": await db.scalar(
-            select(func.count()).select_from(BookingOrm).where(BookingOrm.status == "PENDING")
+async def dashboard(db: Database, admin: Admin) -> DashboardStats:
+    stmt = (
+        select(
+            BookingOrm.user_id,
+            UserOrm.email,
+            UserOrm.user_type,
+            BookingOrm.status,
+            func.count(BookingOrm.booking_id),
         )
-        or 0,
-        "users": await db.scalar(select(func.count()).select_from(UserOrm)) or 0,
-    }
+        .select_from(BookingOrm)
+        .outerjoin(UserOrm, BookingOrm.user_id == UserOrm.user_id)
+        .group_by(BookingOrm.user_id, UserOrm.email, UserOrm.user_type, BookingOrm.status)
+    )
+    status_counts = dict.fromkeys(BOOKING_STATUSES, 0)
+    requesters: dict[str, RequesterBookingStats] = {}
+    for user_id, email, role, status, count in await db.execute(stmt):
+        status_counts[status] = status_counts.get(status, 0) + count
+        if user_id not in requesters:
+            requesters[user_id] = RequesterBookingStats(userId=user_id, email=email, role=role)
+        requester = requesters[user_id]
+        requester.total += count
+        requester.statuses[status] = count
+
+    return DashboardStats(
+        assets=await db.scalar(select(func.count()).select_from(AssetOrm)) or 0,
+        users=await db.scalar(select(func.count()).select_from(UserOrm)) or 0,
+        pending=status_counts["PENDING"],
+        totalBookings=sum(status_counts.values()),
+        bookingStatuses=status_counts,
+        requesterBookings=sorted(
+            requesters.values(), key=lambda row: (-row.total, row.email or row.userId, row.userId)
+        ),
+    )
