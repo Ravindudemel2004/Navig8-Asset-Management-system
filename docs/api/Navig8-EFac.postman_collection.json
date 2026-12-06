@@ -1,0 +1,1921 @@
+{
+  "info": {
+    "_postman_id": "7ff94920-2055-4de8-93f2-81830c20e199",
+    "name": "Navig8 EFac APIs",
+    "description": "Runnable examples for the main Navig8 EFac API and Property Schema Generator. Run Login first to populate accessToken. Direct generator endpoints require an internal service JWT signed with GENERATOR_SECRET_KEY; normal main-API JWTs are intentionally not accepted.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Main API",
+      "item": [
+        {
+          "name": "Health",
+          "item": [
+            {
+              "name": "Service health",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/health"
+              },
+              "response": []
+            },
+            {
+              "name": "API root",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/"
+              },
+              "response": []
+            },
+            {
+              "name": "Versioned health",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/health"
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Authentication & Users",
+          "item": [
+            {
+              "name": "Register student",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/register",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"student@example.edu\",\n  \"password\": \"ChangeMe123!\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Login (JSON)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/login",
+                "description": "Logs in with email or an administrator username and stores the JWT in accessToken.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{loginEmail}}\",\n  \"password\": \"{{loginPassword}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Login succeeded\", () => pm.expect(pm.response.code).to.equal(200));",
+                      "if (pm.response.code === 200) pm.collectionVariables.set(\"accessToken\", pm.response.json().token);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "OAuth2 password token",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/x-www-form-urlencoded"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/token",
+                "description": "OAuth2-compatible alternative to JSON login. Stores access_token in accessToken.",
+                "body": {
+                  "mode": "urlencoded",
+                  "urlencoded": [
+                    {
+                      "key": "username",
+                      "value": "{{loginEmail}}",
+                      "type": "text"
+                    },
+                    {
+                      "key": "password",
+                      "value": "{{loginPassword}}",
+                      "type": "text"
+                    },
+                    {
+                      "key": "grant_type",
+                      "value": "password",
+                      "type": "text"
+                    },
+                    {
+                      "key": "scope",
+                      "value": "",
+                      "type": "text"
+                    }
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (pm.response.code === 200) pm.collectionVariables.set(\"accessToken\", pm.response.json().access_token);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Current user",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/me"
+              },
+              "response": []
+            },
+            {
+              "name": "List users (admin)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/users"
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Asset Types",
+          "item": [
+            {
+              "name": "List asset types",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/asset-types"
+              },
+              "response": []
+            },
+            {
+              "name": "Create asset type (admin)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/asset-types",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Universal Testing Machines\",\n  \"bookable\": true,\n  \"attributes\": [\n    {\n      \"key\": \"manufacturer\",\n      \"label\": \"Manufacturer\",\n      \"type\": \"string\",\n      \"required\": true\n    },\n    {\n      \"key\": \"max_load_kg\",\n      \"label\": \"Maximum load\",\n      \"type\": \"number\",\n      \"required\": false,\n      \"unit\": \"kg\"\n    },\n    {\n      \"key\": \"supported_work\",\n      \"label\": \"Supported work\",\n      \"type\": \"array\",\n      \"required\": true\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                      "  const json = pm.response.json();",
+                      "  const value = json.id;",
+                      "  if (value) pm.collectionVariables.set(\"assetTypeId\", value);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Get asset type",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/asset-types/{{assetTypeId}}"
+              },
+              "response": []
+            },
+            {
+              "name": "Update asset type (admin)",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/asset-types/{{assetTypeId}}",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Universal Testing Machines - Updated\",\n  \"bookable\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Delete asset type (admin)",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/asset-types/{{assetTypeId}}",
+                "description": "Succeeds only when no assets use this type."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Assets",
+          "item": [
+            {
+              "name": "Search assets",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/assets?query=testing&typeId={{assetTypeId}}&locationId={{roomId}}&status=available&tags={{tagId}}&page=1&pageSize=50"
+              },
+              "response": []
+            },
+            {
+              "name": "Create asset (admin)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/assets",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Instron 3367\",\n  \"typeId\": \"{{assetTypeId}}\",\n  \"locationId\": \"{{roomId}}\",\n  \"tags\": [\n    \"{{tagId}}\"\n  ],\n  \"status\": \"available\",\n  \"attributes\": {\n    \"manufacturer\": \"Instron\",\n    \"max_load_kg\": 30000,\n    \"supported_work\": [\n      \"tensile testing\",\n      \"compression testing\"\n    ]\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                      "  const json = pm.response.json();",
+                      "  const value = json.id;",
+                      "  if (value) pm.collectionVariables.set(\"assetId\", value);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Get asset",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/assets/{{assetId}}"
+              },
+              "response": []
+            },
+            {
+              "name": "Update asset (admin)",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/assets/{{assetId}}",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"maintenance\",\n  \"attributes\": {\n    \"manufacturer\": \"Instron\",\n    \"max_load_kg\": 30000,\n    \"supported_work\": [\n      \"tensile testing\"\n    ]\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Update supported work (admin)",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/assets/{{assetId}}/supported-work",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"tasks\": [\n    \"tensile testing\",\n    \"compression testing\",\n    \"bend testing\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Upload asset photo (admin)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/assets/{{assetId}}/photo",
+                "description": "Choose a jpg, jpeg, png, webp, or gif file (up to the configured upload limit).",
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "file",
+                      "type": "file",
+                      "src": "/path/to/asset-photo.jpg"
+                    }
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Delete asset (admin)",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/assets/{{assetId}}"
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Locations & Tags",
+          "item": [
+            {
+              "name": "List locations",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/locations"
+              },
+              "response": []
+            },
+            {
+              "name": "Create department (admin)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/locations",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Department of Mechanical Engineering\",\n  \"kind\": \"department\",\n  \"parentId\": null\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                      "  const json = pm.response.json();",
+                      "  const value = json.id;",
+                      "  if (value) pm.collectionVariables.set(\"departmentId\", value);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Create room (admin)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/locations",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Materials Testing Lab\",\n  \"kind\": \"lab\",\n  \"parentId\": \"{{departmentId}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                      "  const json = pm.response.json();",
+                      "  const value = json.id;",
+                      "  if (value) pm.collectionVariables.set(\"roomId\", value);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Update location (admin)",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/locations/{{roomId}}",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Advanced Materials Lab\",\n  \"kind\": \"lab\",\n  \"parentId\": \"{{departmentId}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "List tags",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/tags"
+              },
+              "response": []
+            },
+            {
+              "name": "Create tag (admin)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/tags",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"materials-testing\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                      "  const json = pm.response.json();",
+                      "  const value = json.id;",
+                      "  if (value) pm.collectionVariables.set(\"tagId\", value);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Bookings",
+          "item": [
+            {
+              "name": "Request booking",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/bookings",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"assetId\": \"{{assetId}}\",\n  \"start\": \"{{bookingStart}}\",\n  \"end\": \"{{bookingEnd}}\",\n  \"purpose\": \"Final-year tensile test\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                      "  const json = pm.response.json();",
+                      "  const value = json.id;",
+                      "  if (value) pm.collectionVariables.set(\"bookingId\", value);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "My bookings",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/bookings/mine"
+              },
+              "response": []
+            },
+            {
+              "name": "List bookings (admin)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/bookings?status=PENDING"
+              },
+              "response": []
+            },
+            {
+              "name": "Cancel booking",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/bookings/{{bookingId}}/cancel"
+              },
+              "response": []
+            },
+            {
+              "name": "Approve booking (admin)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/bookings/{{bookingId}}/decision",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"decision\": \"APPROVE\",\n  \"proposedStart\": null,\n  \"proposedEnd\": null\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Negotiate booking (admin)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/bookings/{{bookingId}}/decision",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"decision\": \"NEGOTIATE\",\n  \"proposedStart\": \"{{bookingStart}}\",\n  \"proposedEnd\": \"{{bookingEnd}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Booking report (admin)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/reports/{{reportKind}}",
+                "description": "reportKind: availability, maintenance, or utilization."
+              },
+              "response": []
+            },
+            {
+              "name": "Admin dashboard",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/dashboard"
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Schema Import (Main API)",
+          "item": [
+            {
+              "name": "List approved schemas",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/schema-import/schemas"
+              },
+              "response": []
+            },
+            {
+              "name": "Preview schema import",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/schema-import/{{schemaId}}/preview"
+              },
+              "response": []
+            },
+            {
+              "name": "Import schema as asset type",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/schema-import/{{schemaId}}/import",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"bookable\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                      "  const json = pm.response.json();",
+                      "  const value = json.assetTypeId;",
+                      "  if (value) pm.collectionVariables.set(\"assetTypeId\", value);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Delete approved schema",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/schema-import/schemas/{{schemaId}}"
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Schema Generation Proxy (Main API)",
+          "item": [
+            {
+              "name": "Generate proposal",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/schema-generation/generate",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"property_name\": \"Universal testing machine\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                      "  const json = pm.response.json();",
+                      "  const value = json.proposal_id;",
+                      "  if (value) pm.collectionVariables.set(\"proposalId\", value);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "List proposals",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/schema-generation/proposals?status=PENDING"
+              },
+              "response": []
+            },
+            {
+              "name": "Update proposal",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/schema-generation/proposals/{{proposalId}}",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"schema_definition\": {\n    \"type\": \"object\",\n    \"title\": \"Laboratory Equipment\",\n    \"required\": [\n      \"property_id\",\n      \"name\",\n      \"location\",\n      \"supported_work\"\n    ],\n    \"properties\": {\n      \"property_id\": {\n        \"type\": \"string\",\n        \"description\": \"Unique equipment identifier\"\n      },\n      \"name\": {\n        \"type\": \"string\",\n        \"description\": \"Display name\"\n      },\n      \"location\": {\n        \"type\": \"string\",\n        \"description\": \"Assigned room\"\n      },\n      \"supported_work\": {\n        \"type\": \"array\",\n        \"items\": {\n          \"type\": \"string\"\n        },\n        \"default\": [\n          \"materials testing\"\n        ]\n      },\n      \"manufacturer\": {\n        \"type\": \"string\"\n      },\n      \"max_load_kg\": {\n        \"type\": \"number\",\n        \"minimum\": 0\n      }\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Revise proposal",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/schema-generation/proposals/{{proposalId}}/revise",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"revision_instruction\": \"Add manufacturer and maximum load fields with validation.\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Approve proposal",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/schema-generation/proposals/{{proposalId}}/approve"
+              },
+              "response": []
+            },
+            {
+              "name": "Reject proposal",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/schema-generation/proposals/{{proposalId}}/reject",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"The generated fields do not match the equipment inventory.\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "List generated schemas",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/schema-generation/schemas"
+              },
+              "response": []
+            },
+            {
+              "name": "Import generated schema",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/schema-generation/schemas/{{schemaId}}/import",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"bookable\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                      "  const json = pm.response.json();",
+                      "  const value = json.assetTypeId;",
+                      "  if (value) pm.collectionVariables.set(\"assetTypeId\", value);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "External Facilities",
+          "item": [
+            {
+              "name": "Facility links",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/external"
+              },
+              "response": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Schema Generator Service",
+      "item": [
+        {
+          "name": "Generator Service Info",
+          "item": [
+            {
+              "name": "Generator root",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{generatorBaseUrl}}/"
+              },
+              "response": []
+            },
+            {
+              "name": "Generator health",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{generatorBaseUrl}}/health"
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Generator Proposals (Direct API)",
+          "item": [
+            {
+              "name": "Generate proposal directly",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{generatorServiceToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{generatorBaseUrl}}/api/v1/generate",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"property_name\": \"Universal testing machine\",\n  \"api_key\": null,\n  \"model\": null\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                      "  const json = pm.response.json();",
+                      "  const value = json.proposal_id;",
+                      "  if (value) pm.collectionVariables.set(\"proposalId\", value);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Generator route diagnostics",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{generatorServiceToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{generatorBaseUrl}}/api/v1/generate/debug/routes"
+              },
+              "response": []
+            },
+            {
+              "name": "List proposals directly",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{generatorServiceToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{generatorBaseUrl}}/api/v1/proposals?status=PENDING&property_name=testing&limit=20&offset=0"
+              },
+              "response": []
+            },
+            {
+              "name": "Get proposal directly",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{generatorServiceToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{generatorBaseUrl}}/api/v1/proposals/{{proposalId}}"
+              },
+              "response": []
+            },
+            {
+              "name": "Update proposal directly",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{generatorServiceToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{generatorBaseUrl}}/api/v1/proposals/{{proposalId}}",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"schema_definition\": {\n    \"type\": \"object\",\n    \"title\": \"Laboratory Equipment\",\n    \"required\": [\n      \"property_id\",\n      \"name\",\n      \"location\",\n      \"supported_work\"\n    ],\n    \"properties\": {\n      \"property_id\": {\n        \"type\": \"string\",\n        \"description\": \"Unique equipment identifier\"\n      },\n      \"name\": {\n        \"type\": \"string\",\n        \"description\": \"Display name\"\n      },\n      \"location\": {\n        \"type\": \"string\",\n        \"description\": \"Assigned room\"\n      },\n      \"supported_work\": {\n        \"type\": \"array\",\n        \"items\": {\n          \"type\": \"string\"\n        },\n        \"default\": [\n          \"materials testing\"\n        ]\n      },\n      \"manufacturer\": {\n        \"type\": \"string\"\n      },\n      \"max_load_kg\": {\n        \"type\": \"number\",\n        \"minimum\": 0\n      }\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Revise proposal directly",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{generatorServiceToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{generatorBaseUrl}}/api/v1/proposals/{{proposalId}}/revise",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"revision_instruction\": \"Add a calibrated_at date field.\",\n  \"api_key\": null,\n  \"model\": null\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Reject proposal directly",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{generatorServiceToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{generatorBaseUrl}}/api/v1/proposals/{{proposalId}}/reject",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Missing mandatory inventory fields.\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Approve proposal directly",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{generatorServiceToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{generatorBaseUrl}}/api/v1/approvals/proposals/{{proposalId}}/approve",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"approved_by\": null\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                      "  const json = pm.response.json();",
+                      "  const value = json.schema_id;",
+                      "  if (value) pm.collectionVariables.set(\"schemaId\", value);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Approved Schemas (Direct API)",
+          "item": [
+            {
+              "name": "List approved schemas directly",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{generatorServiceToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{generatorBaseUrl}}/api/v1/schemas?property_name=testing&limit=20&offset=0"
+              },
+              "response": []
+            },
+            {
+              "name": "Dashboard statistics",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{generatorServiceToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{generatorBaseUrl}}/api/v1/schemas/dashboard/stats",
+                "description": "Declared after the dynamic schema_id route in the current service; if it returns 404, move this route above /{schema_id}."
+              },
+              "response": []
+            },
+            {
+              "name": "Get approved schema",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{generatorServiceToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{generatorBaseUrl}}/api/v1/schemas/{{schemaId}}"
+              },
+              "response": []
+            },
+            {
+              "name": "Get schema versions",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{generatorServiceToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{generatorBaseUrl}}/api/v1/schemas/{{schemaId}}/versions"
+              },
+              "response": []
+            },
+            {
+              "name": "Export JSON Schema",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{generatorServiceToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{generatorBaseUrl}}/api/v1/schemas/{{schemaId}}/export"
+              },
+              "response": []
+            },
+            {
+              "name": "Delete approved schema",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{generatorServiceToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{generatorBaseUrl}}/api/v1/schemas/{{schemaId}}"
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "MCP Transport",
+          "item": [
+            {
+              "name": "Initialize MCP session",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json, text/event-stream"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{generatorServiceToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "MCP-Protocol-Version",
+                    "value": "2025-06-18"
+                  }
+                ],
+                "url": "{{generatorBaseUrl}}/mcp",
+                "description": "MCP Streamable HTTP initialization. Copy the Mcp-Session-Id response header into the mcpSessionId variable for subsequent MCP requests.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"initialize\",\n  \"params\": {\n    \"protocolVersion\": \"2025-06-18\",\n    \"capabilities\": {},\n    \"clientInfo\": {\n      \"name\": \"Postman\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const session = pm.response.headers.get(\"Mcp-Session-Id\");",
+                      "if (session) pm.collectionVariables.set(\"mcpSessionId\", session);"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Keep booking examples valid: tomorrow at the current time, for two hours.",
+          "const start = new Date(Date.now() + 24 * 60 * 60 * 1000);",
+          "const end = new Date(start.getTime() + 2 * 60 * 60 * 1000);",
+          "pm.collectionVariables.set(\"bookingStart\", start.toISOString());",
+          "pm.collectionVariables.set(\"bookingEnd\", end.toISOString());"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8000",
+      "type": "string"
+    },
+    {
+      "key": "generatorBaseUrl",
+      "value": "http://localhost:8001",
+      "type": "string"
+    },
+    {
+      "key": "loginEmail",
+      "value": "admin@example.edu",
+      "type": "string"
+    },
+    {
+      "key": "loginPassword",
+      "value": "ChangeMe123!",
+      "type": "string"
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "generatorServiceToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "departmentId",
+      "value": "department-id",
+      "type": "string"
+    },
+    {
+      "key": "roomId",
+      "value": "room-id",
+      "type": "string"
+    },
+    {
+      "key": "tagId",
+      "value": "tag-id",
+      "type": "string"
+    },
+    {
+      "key": "assetTypeId",
+      "value": "asset-type-id",
+      "type": "string"
+    },
+    {
+      "key": "assetId",
+      "value": "asset-id",
+      "type": "string"
+    },
+    {
+      "key": "bookingId",
+      "value": "booking-id",
+      "type": "string"
+    },
+    {
+      "key": "bookingStart",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "bookingEnd",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "proposalId",
+      "value": "proposal-id",
+      "type": "string"
+    },
+    {
+      "key": "schemaId",
+      "value": "schema-id",
+      "type": "string"
+    },
+    {
+      "key": "reportKind",
+      "value": "utilization",
+      "type": "string"
+    },
+    {
+      "key": "mcpSessionId",
+      "value": "",
+      "type": "string"
+    }
+  ]
+}
